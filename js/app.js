@@ -10,6 +10,11 @@ const cat = (id) => dati.categorie.find((c) => c.id === id);
 const nomeCat = (id) => cat(id)?.nome || '';
 const ui = { vista: 'accesso', modo: 'entra', mese: L.oggi().slice(0, 7), gruppo: null, cerca: '', limite: 80, b: null, tutte: false, errore: '', occupato: false, attesa: false, c: null, messaggio: '' };
 
+const VISTE = [['blocchi', 'Blocchi'], ['barre', 'Barre'], ['ciambella', 'Ciambella']];
+// La scelta vale per questo telefono; se la memoria non c'e' si parte dai blocchi.
+let grafico = 'blocchi';
+try { const g = localStorage.getItem('dindy-grafico'); if (VISTE.some(([v]) => v === g)) grafico = g; } catch { /* si usa quella di partenza */ }
+
 let timerAvviso;
 function avviso(testo, azione, fai) {
   clearTimeout(timerAvviso);
@@ -29,7 +34,7 @@ function avviso(testo, azione, fai) {
 }
 
 function vai(vista, extra = {}) {
-  Object.assign(ui, { errore: '', messaggio: '', importato: null }, extra, { vista });
+  Object.assign(ui, { errore: '', messaggio: '', importato: null, menuGrafico: false }, extra, { vista });
   history.pushState({ vista }, '');
   disegna(); window.scrollTo(0, 0);
 }
@@ -47,7 +52,9 @@ const viste = {
     return `<div class="pagina" style="padding-bottom:12px;gap:12px">
       <div class="testa"><div style="display:flex;align-items:center;margin-left:-12px"><button class="icona" data-a="mese" data-v="-1" aria-label="Mese precedente">${icona('indietro', 20)}</button><b style="font-weight:600">${L.nomeMese(ui.mese, anno)}</b><button class="icona" data-a="mese" data-v="1" aria-label="Mese successivo" ${ui.mese >= qui ? 'disabled' : ''}>${icona('avanti', 20)}</button></div>
         <div style="display:flex;align-items:center;gap:6px;margin-right:-10px"><button class="link" data-a="movimenti">Movimenti</button><button class="icona" data-a="vai" data-v="impostazioni" aria-label="Impostazioni">${icona('opzioni', 22)}</button></div></div>
-      <div><h1 class="totale">${L.euro(L.totale(mese))}</h1><p class="muto">${totPrima ? `${L.nomeMese(prima, anno)} si era chiuso a ${L.euro(totPrima)}` : 'Speso in questo mese'}${ui.attesa ? '. In attesa di rete' : ''}</p></div>
+      <div class="capo"><h1 class="totale">${L.euro(L.totale(mese))}</h1><button class="icona cambia" data-a="menuGrafico" aria-label="Cambia grafico" aria-expanded="${!!ui.menuGrafico}">${icona(grafico, 24)}</button></div>
+      <div style="margin-top:-10px"><p class="muto">${totPrima ? `${L.nomeMese(prima, anno)} si era chiuso a ${L.euro(totPrima)}` : 'Speso in questo mese'}${ui.attesa ? '. In attesa di rete' : ''}</p></div>
+      ${ui.menuGrafico ? `<div class="terzi" role="group" aria-label="Tipo di grafico">${VISTE.map(([v, t]) => `<button class="pasticca" data-a="scegliGrafico" data-v="${v}" aria-pressed="${grafico === v}">${icona(v, 20)}${t}</button>`).join('')}</div>` : ''}
       ${strisciaSistemare()}${strisciaRimborsi()}
       ${L.perGruppo(mese, dati.categorie).length ? '<div class="mappa" id="mappa"></div>' : dati.pronti ? `<div class="vuoto"><h2>${L.totale(mese) ? 'Scegli dove metterle' : dati.movimenti.length ? 'Nessuna spesa in questo mese' : 'Qui vedrai dove vanno i soldi'}</h2><p class="muto">${L.totale(mese) ? 'Le spese arrivate da sole aspettano una categoria.' : dati.movimenti.length ? 'Tocca Aggiungi spesa per segnare la prima.' : 'Aggiungi una spesa oppure importa lo storico da Monefy.'}</p>${dati.movimenti.length ? '' : '<button class="secondario" data-a="vai" data-v="impostazioni">Importa lo storico</button>'}</div>` : '<div class="vuoto"><p class="muto">Carico le tue spese…</p></div>'}
     </div>
@@ -168,6 +175,18 @@ function disegnaMappa() {
   const el = $('#mappa'); if (!el) return;
   const w = el.clientWidth, h = el.clientHeight, ms = dati.movimenti.filter((m) => m.data.startsWith(ui.mese));
   const gruppi = L.perGruppo(ms, dati.categorie), tot = gruppi.reduce((s, g) => s + g.centesimi, 0);
+  el.className = { blocchi: 'mappa', barre: 'barre', ciambella: 'anello' }[grafico];
+  const quota = (g) => `<b class="num">${L.euroTondo(g.centesimi)}</b> <span class="pc">${esc(L.percento(g.centesimi, tot))}</span>`;
+  if (grafico === 'barre') {
+    el.innerHTML = gruppi.map((g) => `<button data-a="gruppoHome" data-v="${g.id}"><span class="riga"><span>${g.nome}</span><span>${quota(g)}</span></span><span class="binario"><span style="width:${Math.max(1.5, (g.centesimi / gruppi[0].centesimi) * 100)}%;background:${g.colore}"></span></span></button>`).join('');
+    return;
+  }
+  if (grafico === 'ciambella') {
+    const giro = 2 * Math.PI * 40, minimo = 0.012; let da = 0;
+    const archi = gruppi.map((g) => { const q = g.centesimi / tot, r = `<circle cx="50" cy="50" r="40" stroke="${g.colore}" stroke-width="19" stroke-dasharray="${Math.max(minimo, q - (gruppi.length > 1 ? 0.006 : 0)) * giro} ${giro}" stroke-dashoffset="${-da * giro}" data-a="gruppoHome" data-v="${g.id}"/>`; da += q; return r; }).join('');
+    el.innerHTML = `<div class="tondo"><svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-90 50 50)">${archi}</g></svg><div><b class="num">${esc(L.percento(gruppi[0].centesimi, tot))}</b><span>${gruppi[0].nome}</span></div></div><div class="legenda">${gruppi.map((g) => `<button data-a="gruppoHome" data-v="${g.id}"><i style="background:${g.colore}"></i><span><span class="n">${g.nome}</span>${quota(g)}</span></button>`).join('')}</div>`;
+    return;
+  }
   el.innerHTML = L.riquadri(gruppi, w, h).map((r) => {
     const f = Math.max(17, Math.min(36, Math.sqrt(r.w * r.h) / 6)), prima = L.piuUsate(ms.filter((m) => cat(m.categoria_id)?.gruppo === r.id), dati.categorie.filter((c) => c.gruppo === r.id), '0')[0];
     return `<button data-a="gruppoHome" data-v="${r.id}" style="left:${r.x}px;top:${r.y}px;width:${r.w + (r.x + r.w >= w - 1 ? 4 : 0)}px;height:${r.h + (r.y + r.h >= h - 1 ? 4 : 0)}px;background:${r.colore}">${r.h > 100 && prima ? icona(prima.icona, 24) : ''}<span><span class="n">${r.nome}</span><span class="num" style="font-size:${f}px">${L.euroTondo(r.centesimi)}</span><span class="pc">${esc(L.percento(r.centesimi, tot))}</span></span></button>`;
@@ -195,6 +214,8 @@ const azioni = {
   modo(v) { ui.email = $('[name=email]')?.value; Object.assign(ui, { modo: v, errore: '', messaggio: '' }); disegna(); },
   mese(v) { ui.mese = L.spostaMese(ui.mese, +v); disegna(); },
   movimenti: () => vai('movimenti', { gruppo: null, cerca: '', limite: 80 }),
+  menuGrafico() { ui.menuGrafico = !ui.menuGrafico; disegna(); },
+  scegliGrafico(v) { grafico = v; ui.menuGrafico = false; try { localStorage.setItem('dindy-grafico', v); } catch { /* vale fino alla chiusura */ } disegna(); },
   gruppoHome: (v) => vai('movimenti', { gruppo: v, cerca: '', limite: 80 }),
   filtro(v) { ui.gruppo = v || null; ui.limite = 80; disegna(); },
   altri() { ui.limite += 200; $('#elenco').innerHTML = elenco(); },

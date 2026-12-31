@@ -23,6 +23,7 @@ const P = {
   altro: 'M5 12h.01 M12 12h.01 M19 12h.01',
   piu: 'M12 4v16 M4 12h16', indietro: 'M15 5l-7 7 7 7', avanti: 'M9 5l7 7-7 7', giu: 'M12 5v13 M6 12.5l6 6 6-6',
   opzioni: 'M10.1 5.3L10.4 2.5L13.6 2.5L13.9 5.3L15.5 5.9L17.5 4.2L19.8 6.5L18.1 8.5L18.7 10.1L21.5 10.4L21.5 13.6L18.7 13.9L18.1 15.5L19.8 17.5L17.5 19.8L15.5 18.1L13.9 18.7L13.6 21.5L10.4 21.5L10.1 18.7L8.5 18.1L6.5 19.8L4.2 17.5L5.9 15.5L5.3 13.9L2.5 13.6L2.5 10.4L5.3 10.1L5.9 8.5L4.2 6.5L6.5 4.2L8.5 5.9z M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
+  blocchi: 'M4 4h9v16H4z M13 4h7v9h-7z M13 13h7v7h-7z', barre: 'M4 5h16v3H4z M4 11h11v3H4z M4 17h6v3H4z', ciambella: 'M12 3a9 9 0 1 0 9 9 M12 8a4 4 0 1 0 4 4 M12 3v5 M21 12h-5 M12 3a9 9 0 0 1 9 9',
   cancella: 'M9 5h12v14H9l-6-7z M12.5 9.5l5 5 M17.5 9.5l-5 5',
 };
 export const SCEGLIBILI = ['stella', 'carrello', 'forbici', 'cuore', 'sport', 'posate', 'tazza', 'calice', 'biglietto', 'auto', 'aereo', 'maglia', 'regalo', 'telefono', 'chiave', 'bolletta', 'ripeti', 'casa', 'valigetta'];

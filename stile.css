@@ -53,6 +53,30 @@ ol.passi{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:10px}
 .mappa .n{display:block;font-size:15px;line-height:1.2;font-weight:600}
 .mappa .pc{display:inline-block;font-size:15px;font-weight:600;line-height:1.2}
 .mappa .num{display:inline-block;margin-right:7px;font-weight:600;letter-spacing:-.02em;line-height:1.15}
+.capo{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.capo .totale{white-space:nowrap}
+.cambia{border-radius:14px;background:var(--fondo);flex:none}
+.terzi{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.terzi .pasticca{justify-content:center;padding:0 6px}
+.barre{flex:1;min-height:250px;display:flex;flex-direction:column;justify-content:space-evenly}
+.barre button{min-height:48px;display:flex;flex-direction:column;justify-content:center;gap:6px;text-align:left}
+.barre .riga{display:flex;justify-content:space-between;align-items:baseline;font-weight:600;font-size:15px}
+.barre .num{font-size:19px}
+.barre .pc{display:inline-block;min-width:38px;text-align:right}
+.barre .binario{display:block;height:18px;border-radius:6px;background:var(--fondo);overflow:hidden}
+.barre .binario span{display:block;height:100%;border-radius:6px}
+.anello{flex:1;min-height:250px;display:flex;align-items:center;gap:16px}
+.tondo{position:relative;flex:1 1 0;min-width:0;max-width:210px}
+.tondo svg{width:100%;height:auto;stroke-linecap:butt}
+.tondo circle{cursor:pointer;pointer-events:stroke}
+.tondo>div{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;font-size:13px;font-weight:600}
+.tondo .num{font-size:30px;line-height:1.1;letter-spacing:-.03em}
+.legenda{flex:0 0 auto;display:flex;flex-direction:column}
+.legenda button{min-height:48px;display:flex;align-items:center;gap:9px;text-align:left}
+.legenda i{width:14px;height:14px;border-radius:5px;flex:none}
+.legenda .n{display:block;font-size:14px;font-weight:500;line-height:1.2}
+.legenda .num{font-size:18px}
+.anello .pc{font-size:14px;font-weight:600}
 .vuoto{flex:1;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:12px;min-height:220px}
 .fascia{background:var(--blu);border-radius:26px 26px 0 0;padding:14px 16px calc(env(safe-area-inset-bottom) + 18px);display:flex;flex-direction:column;gap:8px;position:sticky;bottom:0}
 .grande{min-height:68px;border-radius:18px;background:#fff;color:var(--ink);font:600 25px Bricolage,sans-serif;letter-spacing:-.015em;display:flex;align-items:center;justify-content:center;gap:10px}
