@@ -1,0 +1,15 @@
+{
+  "name": "dindy",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "prepara": "node prepara.mjs"
+  },
+  "devDependencies": {
+    "@fontsource-variable/bricolage-grotesque": "6.0.3",
+    "@fontsource-variable/instrument-sans": "6.0.1",
+    "@resvg/resvg-js": "2.6.2",
+    "@supabase/supabase-js": "2.121.0"
+  }
+}

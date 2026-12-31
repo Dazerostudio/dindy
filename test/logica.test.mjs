@@ -1,0 +1,55 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as L from '../js/logica.js';
+
+test('tastierino', () => {
+  const scrivi = (s) => [...s].reduce(L.premi, '0');
+  assert.equal(scrivi('12,50'), '12,50');
+  assert.equal(scrivi('007'), '7');
+  assert.equal(scrivi('1,234'), '1,23');
+  assert.equal(scrivi('1,,5'), '1,5');
+  assert.equal(L.premi('7', '⌫'), '0');
+  assert.equal(L.inCentesimi('12,5'), 1250);
+  assert.equal(L.inCentesimi('12,'), 1200);
+  assert.equal(L.inCentesimi('0,07'), 7);
+  assert.equal(L.daCentesimi(1205), '12,05');
+  assert.equal(L.daCentesimi(1200), '12');
+});
+
+test('date e importi', () => {
+  assert.equal(L.oggi(new Date('2026-12-31T23:30:00Z')), '2027-01-01');
+  assert.equal(L.spostaMese('2027-01', -1), '2026-12');
+  assert.equal(L.spostaMese('2026-12', 1), '2027-01');
+  assert.equal(L.nomeGiorno('2026-12-31', '2027-01-01'), 'Ieri');
+  assert.equal(L.nomeGiorno('2026-12-30', '2027-01-01'), 'Mercoledì 30 dicembre 2026');
+  assert.equal(L.euro(123450).replace('\u00a0', ' '), '1.234,50 €');
+});
+
+test('le spese da rimborsare e le entrate non entrano nel totale', () => {
+  assert.equal(L.totale([{ tipo: 'spesa', centesimi: 100 }, { tipo: 'spesa', centesimi: 50, da_rimborsare: true }, { tipo: 'entrata', centesimi: 900 }]), 100);
+});
+
+test('riquadri: coprono tutta l\'area senza uscire', () => {
+  const v = [80000, 42000, 40000, 20000, 1000].map((centesimi, i) => ({ id: i, centesimi }));
+  const r = L.riquadri(v, 358, 280);
+  assert.equal(r.length, 5);
+  assert.ok(Math.abs(r.reduce((s, q) => s + q.w * q.h, 0) - 358 * 280) < 1);
+  for (const q of r) assert.ok(q.w > 60 && q.h > 40, JSON.stringify(q));
+});
+
+test('import Monefy: virgolette, entrate, doppioni', () => {
+  const csv = 'date,account,category,amount,currency,converted amount,currency,description\n10/11/2025,Cash,Entertainment,-7,EUR,-7,EUR,Caffe al bar\n10/11/2025,Cash,Entertainment,-7,EUR,-7,EUR,Caffe al bar\n02/03/2024,Cash,Salary,250,EUR,250,EUR,"Prova, ""x"" "\n';
+  const r = L.daMonefy(csv);
+  assert.equal(r.length, 3);
+  assert.notEqual(r[0].chiave_import, r[1].chiave_import);
+  assert.deepEqual(L.daMonefy(csv).map((x) => x.chiave_import), r.map((x) => x.chiave_import));
+  assert.equal(r[2].tipo, 'entrata');
+  assert.equal(r[2].nota, 'Prova, "x"');
+  assert.equal(r[0].categoria, 'Bar e caffè');
+  assert.throws(() => L.daMonefy('a,b\n1,2'));
+});
+
+test('file gia\' riordinato: la categoria resta quella scritta', () => {
+  const r = L.daMonefy('date,account,categoria,amount,currency,converted amount,currency,description\n01/03/2025,,Lavoro,-150,EUR,-150,EUR,Affitto locale\n');
+  assert.equal(r[0].categoria, 'Lavoro');
+});
