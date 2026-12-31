@@ -6,10 +6,9 @@ const URL_BASE = 'https://zsvefpkkrwnrdnmqmurw.supabase.co';
 const CHIAVE = 'sb_publishable_L_JwwBsZd1UTuWqjt3yh-Q_Es-di0Wy';
 export const sb = window.supabase.createClient(URL_BASE, CHIAVE);
 
-export const dati = { utente: null, categorie: [], movimenti: [], coda: [], collegamenti: null, coppia: null, comuni: [], invito: null, pronti: false };
+export const dati = { utente: null, categorie: [], movimenti: [], coda: [], collegamenti: null, coppia: null, comuni: [], invito: null, fino: null, interoIl: null, pronti: false };
 const CAMPI_COMUNI = ['id', 'coppia_id', 'data', 'centesimi', 'nota', 'categoria', 'pagata_da', 'parte1', 'viaggio', 'affitto_mese', 'saldata_il'];
 const CAMPI = ['id', 'data', 'centesimi', 'tipo', 'categoria_id', 'nota', 'conto', 'origine', 'chiave_import', 'da_rimborsare', 'rimborsata_il', 'negozio'];
-const LEGGI = CAMPI.join(',') + ',creato_il';
 const solo = (r) => Object.fromEntries(CAMPI.filter((k) => r[k] !== undefined).map((k) => [k, r[k]]));
 const ordina = () => dati.movimenti.sort((a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : (b.creato_il || '').localeCompare(a.creato_il || '')));
 // Le quote delle spese di coppia si mescolano alle personali solo qui, non vengono mai salvate come movimenti.
@@ -21,8 +20,8 @@ function componi() {
 const nomeCache = () => `dindy:${dati.utente.id}`;
 
 function ricorda() {
-  try { localStorage.setItem(nomeCache(), JSON.stringify({ categorie: dati.categorie, movimenti: dati.movimenti, coda: dati.coda, coppia: dati.coppia, comuni: dati.comuni })); }
-  catch { try { localStorage.setItem(nomeCache(), JSON.stringify({ categorie: dati.categorie, movimenti: [], coda: dati.coda })); } catch { /* memoria non disponibile */ } }
+  try { localStorage.setItem(nomeCache(), JSON.stringify({ categorie: dati.categorie, movimenti: dati.movimenti, coda: dati.coda, coppia: dati.coppia, comuni: dati.comuni, fino: dati.fino, interoIl: dati.interoIl })); }
+  catch { try { localStorage.setItem(nomeCache(), JSON.stringify({ categorie: dati.categorie, movimenti: [], coda: dati.coda, fino: null })); } catch { /* memoria non disponibile */ } }
 }
 
 export function apri(utente) {
@@ -31,7 +30,7 @@ export function apri(utente) {
 }
 export function chiudi() {
   if (dati.utente) try { localStorage.removeItem(nomeCache()); } catch { /* niente da togliere */ }
-  Object.assign(dati, { utente: null, categorie: [], movimenti: [], coda: [], collegamenti: null, coppia: null, comuni: [], invito: null, pronti: false });
+  Object.assign(dati, { utente: null, categorie: [], movimenti: [], coda: [], collegamenti: null, coppia: null, comuni: [], invito: null, fino: null, interoIl: null, pronti: false });
 }
 
 const senzaRete = (e, stato) => !stato || stato >= 500 || stato === 429 || stato === 401 || /fetch|network|load failed/i.test(e?.message || '');
@@ -48,25 +47,23 @@ async function svuotaCoda() {
   return {};
 }
 
-async function tutti(tabella, campi) {
-  const righe = [];
-  for (let da = 0; ; da += 1000) {
-    const { data, error } = await sb.from(tabella).select(campi).order('id').range(da, da + 999);
-    if (error) throw error;
-    righe.push(...data);
-    if (data.length < 1000) return righe;
-  }
-}
-
-async function leggiCoppia() {
-  const { data: membri, error } = await sb.from('membri').select('coppia_id,posto,nome,email,user_id,attiva');
+// Il database manda solo cio' che e' cambiato dall'ultima volta; una volta a settimana si riparte da zero, per sicurezza.
+const SETTIMANA = 7 * 86400000;
+async function leggiNovita() {
+  const intero = !dati.fino || !dati.interoIl || Date.now() - dati.interoIl > SETTIMANA;
+  const { data, error } = await sb.rpc('novita', { p_dal: intero ? null : dati.fino, p_coppia: dati.coppia?.id || null });
   if (error) throw error;
-  const io = membri.find((m) => m.user_id === dati.utente?.id);
-  if (!io) { const { data } = await sb.rpc('invito'); return { coppia: null, comuni: [], invito: data || null }; }
-  const altro = membri.find((m) => m.posto !== io.posto), { data: righe, error: e2 } = await sb.from('coppie').select('id,affitto_nome,affitto_centesimi,affitto_da,affitto_parte1');
-  if (e2) throw e2;
-  const { id, ...affitto } = righe[0];
-  return { coppia: { id, ...affitto, io: io.posto, nome: io.nome, attiva: io.attiva, altro: altro.nome, email: altro.email, entrato: !!altro.user_id }, comuni: await tutti('comuni', CAMPI_COMUNI.join(',') + ',creato_il'), invito: null };
+  return data;
+}
+export function unisci(vecchie, nuove, eliminati, completo) {
+  const righe = new Map(completo ? [] : vecchie.map((x) => [x.id, x]));
+  for (const id of eliminati) righe.delete(id);
+  for (const x of nuove) righe.set(x.id, x);
+  return [...righe.values()];
+}
+function leggiCoppia(n) {
+  const io = n.membri.find((m) => m.user_id === dati.utente.id), altro = n.membri.find((m) => m !== io);
+  return io && n.coppia ? { ...n.coppia, io: io.posto, nome: io.nome, attiva: io.attiva, altro: altro.nome, email: altro.email, entrato: !!altro.user_id } : null;
 }
 
 let inCorso = null;
@@ -82,17 +79,21 @@ export function sincronizza() {
       try {
         esito = await svuotaCoda();
         if (esito.inAttesa) continue;
-        let cat = await tutti('categorie', 'id,nome,gruppo,icona,ordine,archiviata');
-        if (!cat.length) {
+        let n = await leggiNovita();
+        if (!n.categorie.length) {
           const { error } = await sb.from('categorie').upsert(CATEGORIE_INIZIALI, { onConflict: 'user_id,nome', ignoreDuplicates: true });
           if (error) throw error;
-          cat = await tutti('categorie', 'id,nome,gruppo,icona,ordine,archiviata');
+          n = await leggiNovita();
         }
-        const mov = await tutti('movimenti', LEGGI), coppia = await leggiCoppia();
         if (!dati.utente) return {};
-        dati.categorie = cat.sort((a, b) => a.ordine - b.ordine);
-        Object.assign(dati, { coppia: coppia.coppia, invito: coppia.invito });
-        if (!dati.coda.length) { dati.movimenti = mov; dati.comuni = coppia.comuni; componi(); } else giro.ancora = true;
+        dati.categorie = n.categorie.sort((a, b) => a.ordine - b.ordine);
+        // Se intanto e' stata segnata un'altra spesa, prima si invia quella e poi si rilegge.
+        if (dati.coda.length) { giro.ancora = true; continue; }
+        dati.movimenti = unisci(dati.movimenti.filter((m) => !m.comune), n.movimenti, n.eliminati, n.completo);
+        dati.coppia = leggiCoppia(n); dati.invito = n.invito || null;
+        dati.comuni = dati.coppia ? unisci(dati.comuni, n.comuni, n.eliminati, n.comuni_completi) : [];
+        dati.fino = n.adesso; if (n.completo) dati.interoIl = Date.now();
+        componi();
         dati.pronti = true; ricorda();
       } catch { esito = { inAttesa: true }; }
     } while (giro.ancora && !esito.inAttesa);

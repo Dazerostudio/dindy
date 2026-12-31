@@ -1,0 +1,4 @@
+-- Copia di riferimento. La struttura completa e' nella migrazione sincronizza_solo_novita del progetto.
+-- movimenti e comuni: aggiornato_il, scritto sempre dal database (trigger segna_ora).
+-- eliminati: id cancellati negli ultimi 90 giorni (trigger segna_eliminato), visibili solo al proprietario o alla coppia.
+-- novita(p_dal, p_coppia): in una sola risposta cio' che e' cambiato da p_dal; senza p_dal, o dopo 60 giorni, manda tutto.
