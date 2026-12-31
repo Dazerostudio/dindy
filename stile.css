@@ -56,6 +56,15 @@ ol.passi{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:10px}
 .capo{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .capo .totale{white-space:nowrap}
 .cambia{border-radius:14px;background:var(--fondo);flex:none}
+/* I bottoni del periodo sono bianchi sul riquadro grigio */
+.periodo{display:flex;align-items:center;margin-left:-12px}
+.periodo.fermo{margin-left:0}
+.pagina>.testa>.link+.periodo:not(.fermo){margin:0 -12px 0 0}
+.periodo.fermo>button{white-space:normal!important;text-align:left;line-height:1.15}
+.periodo>button:not(.icona){min-height:44px;display:flex;align-items:center;gap:4px;font-weight:600;white-space:nowrap}
+.esito .pasticca:not([aria-pressed=true]){background:#fff}
+.date{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.date .pasticca{justify-content:center;padding:0 6px;font-weight:600;overflow:hidden}
 .terzi{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .terzi .pasticca{justify-content:center;padding:0 6px}
 .barre{flex:1;min-height:250px;display:flex;flex-direction:column;justify-content:space-evenly}

@@ -37,6 +37,31 @@ export function nomeGiorno(iso, rif = oggi()) {
   return `${GIORNI[d.getUTCDay()]} ${d.getUTCDate()} ${MESI[d.getUTCMonth()]}${iso.slice(0, 4) === rif.slice(0, 4) ? '' : ' ' + iso.slice(0, 4)}`;
 }
 
+// --- Periodi: trimestri e semestri sono quelli del calendario ---
+export const PERIODI = [['giorno', 'Giorno'], ['mese', 'Mese'], ['trimestre', 'Trimestre'], ['semestre', '6 mesi'], ['anno', 'Anno'], ['tutto', 'Tutto'], ['libero', 'Personalizzato']];
+const DURATA = { mese: 1, trimestre: 3, semestre: 6, anno: 12 };
+export function periodo(tipo, rif = oggi(), a = rif) {
+  if (tipo === 'tutto') return { tipo, da: '0000-01-01', a: '9999-12-31' };
+  if (tipo === 'libero') return rif <= a ? { tipo, da: rif, a } : { tipo, da: a, a: rif };
+  if (tipo === 'giorno') return { tipo, da: rif, a: rif };
+  const n = DURATA[tipo], [anno, m] = rif.split('-').map(Number), primo = `${anno}-${String(Math.floor((m - 1) / n) * n + 1).padStart(2, '0')}`;
+  return { tipo, da: `${primo}-01`, a: piuGiorni(`${spostaMese(primo, n)}-01`, -1) };
+}
+export function spostaPeriodo(p, n) {
+  if (p.tipo === 'tutto' || p.tipo === 'libero') return p;
+  return periodo(p.tipo, p.tipo === 'giorno' ? piuGiorni(p.da, n) : `${spostaMese(p.da.slice(0, 7), n * DURATA[p.tipo])}-01`);
+}
+export const nel = (ms, p) => ms.filter((m) => m.data >= p.da && m.data <= p.a);
+export function nomePeriodo(p, rif = oggi()) {
+  const questo = rif.slice(0, 4), corto = (iso) => MESI[+iso.slice(5, 7) - 1].slice(0, 3), anno = p.a.slice(0, 4) === questo ? '' : ' ' + p.a.slice(0, 4);
+  if (p.tipo === 'tutto') return 'Tutto';
+  if (p.tipo === 'giorno') return p.da === rif || p.da === piuGiorni(rif, -1) ? nomeGiorno(p.da, rif) : `${+p.da.slice(8)} ${corto(p.da)}${anno}`;
+  if (p.tipo === 'mese') return nomeMese(p.da.slice(0, 7), questo);
+  if (p.tipo === 'anno') return p.da.slice(0, 4);
+  if (p.tipo === 'libero') return `${+p.da.slice(8)} ${corto(p.da)}${p.da.slice(0, 4) === p.a.slice(0, 4) ? '' : ' ' + p.da.slice(0, 4)} - ${+p.a.slice(8)} ${corto(p.a)}${anno}`;
+  return `${maiuscola(corto(p.da))} - ${corto(p.a)}${anno}`;
+}
+
 // --- Importo digitato sul tastierino ---
 export function premi(testo, tasto) {
   if (tasto === '⌫') return testo.length > 1 ? testo.slice(0, -1) : '0';

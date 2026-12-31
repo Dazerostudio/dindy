@@ -61,3 +61,19 @@ test('pagamenti: la categoria proposta viene dalle spese simili', () => {
   assert.equal(L.suggerisci({ id: 9, nota: 'Apple Italia', negozio: 'APPLE ITALIA' }, ms, cat), null);
   assert.equal(L.suggerisci({ id: 9, nota: '' }, ms, cat), null);
 });
+
+test('periodi del calendario', () => {
+  const p = (t, r, a) => { const x = L.periodo(t, r, a); return [x.da, x.a]; };
+  assert.deepEqual(p('mese', '2028-02-10'), ['2028-02-01', '2028-02-29']);
+  assert.deepEqual(p('trimestre', '2026-12-31'), ['2026-10-01', '2026-12-31']);
+  assert.deepEqual(p('semestre', '2026-06-30'), ['2026-01-01', '2026-06-30']);
+  assert.deepEqual(p('anno', '2026-06-30'), ['2026-01-01', '2026-12-31']);
+  assert.deepEqual(p('libero', '2026-06-30', '2026-06-01'), ['2026-06-01', '2026-06-30']);
+  assert.equal(L.spostaPeriodo(L.periodo('trimestre', '2026-01-15'), -1).da, '2025-10-01');
+  assert.equal(L.spostaPeriodo(L.periodo('giorno', '2027-01-01'), -1).a, '2026-12-31');
+  assert.equal(L.spostaPeriodo(L.periodo('anno', '2026-05-01'), 1).a, '2027-12-31');
+  const n = (t, r, a) => L.nomePeriodo(L.periodo(t, r, a), '2026-12-31');
+  assert.equal(n('trimestre', '2025-11-01'), 'Ott - dic 2025'); assert.equal(n('giorno', '2026-12-30'), 'Ieri'); assert.equal(n('giorno', '2026-12-05'), '5 dic');
+  assert.equal(n('libero', '2025-12-20', '2026-01-06'), '20 dic 2025 - 6 gen'); assert.equal(n('mese', '2026-12-01'), 'Dicembre');
+  assert.equal(L.nel([{ data: '2026-12-01' }, { data: '2026-11-30' }], L.periodo('mese', '2026-12-31')).length, 1);
+});
