@@ -8,7 +8,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const colore = (g) => L.GRUPPI.find((x) => x.id === g)?.colore || '#DCE1EC';
 const cat = (id) => dati.categorie.find((c) => c.id === id);
 const nomeCat = (id) => cat(id)?.nome || '';
-const ui = { vista: 'accesso', modo: 'entra', mese: L.oggi().slice(0, 7), gruppo: null, cerca: '', limite: 80, b: null, tutte: false, errore: '', occupato: false, attesa: false, c: null, messaggio: '' };
+const ui = { vista: 'accesso', modo: 'entra', periodo: L.periodo('mese'), menuPeriodo: false, gruppo: null, cerca: '', limite: 80, b: null, tutte: false, errore: '', occupato: false, attesa: false, c: null, messaggio: '' };
 
 const DESCRIZIONE = 'Quando pago con Apple Pay con una qualsiasi delle mie carte, esegui subito senza chiedere conferma. Usa "Ottieni contenuti di URL" su https://example.com con metodo POST e corpo della richiesta JSON con due campi di testo: "importo" uguale all’importo della transazione e "negozio" uguale all’esercente della transazione. Poi mostra una notifica con il contenuto ottenuto dall’URL.';
 const VISTE = [['blocchi', 'Blocchi'], ['barre', 'Barre'], ['ciambella', 'Ciambella']];
@@ -35,7 +35,7 @@ function avviso(testo, azione, fai) {
 }
 
 function vai(vista, extra = {}) {
-  Object.assign(ui, { errore: '', messaggio: '', importato: null, menuGrafico: false }, extra, { vista });
+  Object.assign(ui, { errore: '', messaggio: '', importato: null, menuGrafico: false, menuPeriodo: false }, extra, { vista });
   history.pushState({ vista }, '');
   disegna(); window.scrollTo(0, 0);
 }
@@ -46,18 +46,17 @@ const viste = {
   accesso: () => vistaAccesso(ui, esc),
 
   home() {
-    const anno = L.oggi().slice(0, 4), qui = L.oggi().slice(0, 7);
-    const nel = (m) => dati.movimenti.filter((x) => x.data.startsWith(m));
-    const mese = nel(ui.mese), prima = L.spostaMese(ui.mese, -1), totPrima = L.totale(nel(prima));
+    const p = ui.periodo, mese = L.nel(dati.movimenti, p), prima = L.spostaPeriodo(p, -1), totPrima = prima === p ? 0 : L.totale(L.nel(dati.movimenti, prima)), quante = mese.filter(L.conta).length;
     const rapide = L.piuUsate(dati.movimenti, dati.categorie, L.piuGiorni(L.oggi(), -90)).slice(0, 4);
     return `<div class="pagina" style="padding-bottom:12px;gap:12px">
-      <div class="testa"><div style="display:flex;align-items:center;margin-left:-12px"><button class="icona" data-a="mese" data-v="-1" aria-label="Mese precedente">${icona('indietro', 20)}</button><b style="font-weight:600">${L.nomeMese(ui.mese, anno)}</b><button class="icona" data-a="mese" data-v="1" aria-label="Mese successivo" ${ui.mese >= qui ? 'disabled' : ''}>${icona('avanti', 20)}</button></div>
+      <div class="testa">${scegliPeriodo()}
         <div style="display:flex;align-items:center;gap:6px;margin-right:-10px"><button class="link" data-a="movimenti">Movimenti</button><button class="icona" data-a="vai" data-v="impostazioni" aria-label="Impostazioni">${icona('opzioni', 22)}</button></div></div>
+      ${pannelloPeriodo()}
       <div class="capo"><h1 class="totale">${L.euro(L.totale(mese))}</h1><button class="icona cambia" data-a="menuGrafico" aria-label="Cambia grafico" aria-expanded="${!!ui.menuGrafico}">${icona(grafico, 24)}</button></div>
-      <div style="margin-top:-10px"><p class="muto">${totPrima ? `${L.nomeMese(prima, anno)} si era chiuso a ${L.euro(totPrima)}` : 'Speso in questo mese'}${ui.attesa ? '. In attesa di rete' : ''}</p></div>
+      <div style="margin-top:-10px"><p class="muto">${totPrima ? `${L.nomePeriodo(prima)}${p.tipo === 'mese' ? ' si era chiuso a' : ':'} ${L.euro(totPrima)}` : quante === 1 ? '1 spesa' : `${quante.toLocaleString('it-IT', { useGrouping: 'always' })} spese`}${ui.attesa ? '. In attesa di rete' : ''}</p></div>
       ${ui.menuGrafico ? `<div class="terzi" role="group" aria-label="Tipo di grafico">${VISTE.map(([v, t]) => `<button class="pasticca" data-a="scegliGrafico" data-v="${v}" aria-pressed="${grafico === v}">${icona(v, 20)}${t}</button>`).join('')}</div>` : ''}
       ${strisciaSistemare()}${strisciaRimborsi()}
-      ${L.perGruppo(mese, dati.categorie).length ? '<div class="mappa" id="mappa"></div>' : dati.pronti ? `<div class="vuoto"><h2>${L.totale(mese) ? 'Scegli dove metterle' : dati.movimenti.length ? 'Nessuna spesa in questo mese' : 'Qui vedrai dove vanno i soldi'}</h2><p class="muto">${L.totale(mese) ? 'Le spese arrivate da sole aspettano una categoria.' : dati.movimenti.length ? 'Tocca Aggiungi spesa per segnare la prima.' : 'Aggiungi una spesa oppure importa lo storico da Monefy.'}</p>${dati.movimenti.length ? '' : '<button class="secondario" data-a="vai" data-v="impostazioni">Importa lo storico</button>'}</div>` : '<div class="vuoto"><p class="muto">Carico le tue spese…</p></div>'}
+      ${L.perGruppo(mese, dati.categorie).length ? '<div class="mappa" id="mappa"></div>' : dati.pronti ? `<div class="vuoto"><h2>${L.totale(mese) ? 'Scegli dove metterle' : dati.movimenti.length ? 'Nessuna spesa in questo periodo' : 'Qui vedrai dove vanno i soldi'}</h2><p class="muto">${L.totale(mese) ? 'Le spese arrivate da sole aspettano una categoria.' : dati.movimenti.length ? 'Tocca Aggiungi spesa per segnare la prima.' : 'Aggiungi una spesa oppure importa lo storico da Monefy.'}</p>${dati.movimenti.length ? '' : '<button class="secondario" data-a="vai" data-v="impostazioni">Importa lo storico</button>'}</div>` : '<div class="vuoto"><p class="muto">Carico le tue spese…</p></div>'}
     </div>
     <div class="fascia"><button class="grande" data-a="nuova">${icona('piu', 28)}Aggiungi spesa</button><div class="griglia">${rapide.map((c) => cella(c, false, 'nuova')).join('')}</div></div>`;
   },
@@ -81,10 +80,10 @@ const viste = {
   },
 
   movimenti() {
-    return `<div class="pagina">${testa('home', L.nomeMese(ui.mese, L.oggi().slice(0, 4)))}<h1>Movimenti</h1>
+    return `<div class="pagina">${testa('home', 'Home', scegliPeriodo())}${pannelloPeriodo()}<h1>Movimenti</h1>
       <input class="campo" type="search" data-c="cerca" aria-label="Cerca nei movimenti" placeholder="Cerca negozio, nota o importo" value="${esc(ui.cerca)}">
       <div class="fila">${[[null, 'Tutti'], ...L.GRUPPI.map((g) => [g.id, g.nome])].map(([v, t]) => `<button class="pasticca" data-a="filtro" data-v="${v || ''}" aria-pressed="${ui.gruppo === v}">${t}</button>`).join('')}</div>
-      ${strisciaRimborsi()}<div class="elenco" id="elenco" style="flex:1">${elenco()}</div><button class="primario" data-a="nuova">${icona('piu', 22)}Aggiungi spesa</button></div>`;
+      ${dettaglioGruppo()}${ui.gruppo ? '' : strisciaRimborsi()}<div class="elenco" id="elenco" style="flex:1">${elenco()}</div><button class="primario" data-a="nuova">${icona('piu', 22)}Aggiungi spesa</button></div>`;
   },
 
   sistema() {
@@ -150,6 +149,23 @@ const cella = (c, attiva, azione) => `<button class="cella" style="background:${
 const titolo = (m) => m.nota || nomeCat(m.categoria_id) || (m.tipo === 'entrata' ? 'Entrata' : 'Pagamento');
 const quadro = (m) => { const c = cat(m.categoria_id); return `<span class="q" style="background:${m.tipo === 'entrata' ? '#DDF3E6' : colore(c?.gruppo)}">${icona(m.tipo === 'entrata' ? 'giu' : c?.icona, 23)}</span>`; };
 const voce = (m, sotto) => `<button class="voce" data-a="apri" data-v="${m.id}">${quadro(m)}<span class="t"><b>${esc(titolo(m))}</b><span class="piccolo">${esc(sotto || (m.tipo === 'entrata' ? 'Entrata' : nomeCat(m.categoria_id) || 'Da sistemare') + (m.da_rimborsare ? (m.rimborsata_il ? ', rimborsata' : ', da rimborsare') : ''))}</span></span><span class="num">${m.tipo === 'entrata' ? '+' : ''}${L.euro(m.centesimi)}</span></button>`;
+// Dentro un gruppo si vede quanto pesa ogni categoria; toccandola restano solo le sue spese.
+function dettaglioGruppo() {
+  if (!ui.gruppo) return '';
+  const ms = L.nel(dati.movimenti, ui.periodo).filter(L.conta), righe = dati.categorie.filter((c) => c.gruppo === ui.gruppo).map((c) => ({ c, t: L.totale(ms.filter((m) => m.categoria_id === c.id)) })).filter((r) => r.t || !r.c.archiviata).sort((a, b) => b.t - a.t);
+  const tot = righe.reduce((s, r) => s + r.t, 0);
+  return `<div class="gruppo" style="background:${colore(ui.gruppo)}">${righe.map(({ c, t }) => `<button class="dettaglio" data-a="filtroCategoria" data-v="${c.id}" aria-pressed="${ui.categoria === c.id}">${icona(c.icona, 20)}<b>${esc(c.nome)}</b><span class="num">${L.euro(t)}</span><span class="pc">${tot ? esc(L.percento(t, tot)) : ''}</span></button>`).join('')}</div>`;
+}
+function scegliPeriodo() {
+  const p = ui.periodo, fermo = ['tutto', 'libero'].includes(p.tipo);
+  const freccia = (n, i, t, spenta) => (fermo ? '' : `<button class="icona" data-a="sposta" data-v="${n}" aria-label="${t}" ${spenta ? 'disabled' : ''}>${icona(i, 20)}</button>`);
+  return `<div class="periodo${fermo ? ' fermo' : ''}">${freccia(-1, 'indietro', 'Periodo precedente')}<button data-a="menuPeriodo" aria-expanded="${ui.menuPeriodo}" aria-label="Periodo: ${L.nomePeriodo(p)}. Cambia">${L.nomePeriodo(p)}${icona('apri', 16)}</button>${freccia(1, 'avanti', 'Periodo successivo', p.a >= L.oggi())}</div>`;
+}
+function pannelloPeriodo() {
+  if (!ui.menuPeriodo) return '';
+  const p = ui.periodo, data = (c, t, v) => `<label class="pasticca">${t} ${+v.slice(8)} ${L.MESI[+v.slice(5, 7) - 1].slice(0, 3)} ${v.slice(0, 4)}<input type="date" data-c="${c}" aria-label="${t}" value="${v}"></label>`;
+  return `<div class="esito"><div class="fila" role="group" aria-label="Periodo">${L.PERIODI.map(([v, t]) => `<button class="pasticca" data-a="scegliTipo" data-v="${v}" aria-pressed="${p.tipo === v}">${t}</button>`).join('')}</div>${p.tipo === 'libero' ? `<div class="date">${data('da', 'Dal', p.da)}${data('a', 'Al', p.a)}</div><button class="primario" data-a="menuPeriodo">Fatto</button>` : ''}</div>`;
+}
 const storico = () => dati.movimenti.filter((m) => m.origine === 'monefy');
 function statoImport() {
   const s = storico(), n = (x) => x.toLocaleString('it-IT', { useGrouping: 'always' });
@@ -168,9 +184,10 @@ function strisciaRimborsi() {
   return da.length ? `<button class="striscia" data-a="vai" data-v="rimborsi"><span><b>Da farti rimborsare, ${L.euro(da.reduce((s, m) => s + m.centesimi, 0))}</b><span class="piccolo">${da.length === 1 ? '1 spesa' : da.length + ' spese'}</span></span><span class="link">Apri</span></button>` : '';
 }
 function elenco() {
-  // Cercando si guarda tutto lo storico, altrimenti solo il mese scelto.
-  let l = ui.cerca.trim() ? L.cerca(dati.movimenti, ui.cerca, nomeCat) : dati.movimenti.filter((m) => m.data.startsWith(ui.mese));
+  // Cercando si guarda tutto lo storico, altrimenti solo il periodo scelto.
+  let l = ui.cerca.trim() ? L.cerca(dati.movimenti, ui.cerca, nomeCat) : L.nel(dati.movimenti, ui.periodo);
   if (ui.gruppo) l = l.filter((m) => cat(m.categoria_id)?.gruppo === ui.gruppo);
+  if (ui.categoria) l = l.filter((m) => m.categoria_id === ui.categoria);
   if (!l.length) return `<p class="muto">${ui.cerca.trim() ? 'Nessun risultato. Prova con una parola più corta.' : 'Nessun movimento qui.'}</p>`;
   const giorni = new Map();
   for (const m of l.slice(0, ui.limite)) giorni.set(m.data, [...(giorni.get(m.data) || []), m]);
@@ -179,7 +196,7 @@ function elenco() {
 }
 function disegnaMappa() {
   const el = $('#mappa'); if (!el) return;
-  const w = el.clientWidth, h = el.clientHeight, ms = dati.movimenti.filter((m) => m.data.startsWith(ui.mese));
+  const w = el.clientWidth, h = el.clientHeight, ms = L.nel(dati.movimenti, ui.periodo);
   const gruppi = L.perGruppo(ms, dati.categorie), tot = gruppi.reduce((s, g) => s + g.centesimi, 0);
   el.className = { blocchi: 'mappa', barre: 'barre', ciambella: 'anello' }[grafico];
   const quota = (g) => `<b class="num">${L.euroTondo(g.centesimi)}</b> <span class="pc">${esc(L.percento(g.centesimi, tot))}</span>`;
@@ -194,7 +211,7 @@ function disegnaMappa() {
     return;
   }
   el.innerHTML = L.riquadri(gruppi, w, h).map((r) => {
-    const f = Math.max(17, Math.min(36, Math.sqrt(r.w * r.h) / 6)), prima = L.piuUsate(ms.filter((m) => cat(m.categoria_id)?.gruppo === r.id), dati.categorie.filter((c) => c.gruppo === r.id), '0')[0];
+    const f = Math.max(17, Math.min(36, Math.sqrt(r.w * r.h) / 6, (r.w - 30) / (L.euroTondo(r.centesimi).length * 0.56))), prima = L.piuUsate(ms.filter((m) => cat(m.categoria_id)?.gruppo === r.id), dati.categorie.filter((c) => c.gruppo === r.id), '0')[0];
     return `<button data-a="gruppoHome" data-v="${r.id}" style="left:${r.x}px;top:${r.y}px;width:${r.w + (r.x + r.w >= w - 1 ? 4 : 0)}px;height:${r.h + (r.y + r.h >= h - 1 ? 4 : 0)}px;background:${r.colore}">${r.h > 100 && prima ? icona(prima.icona, 24) : ''}<span><span class="n">${r.nome}</span><span class="num" style="font-size:${f}px">${L.euroTondo(r.centesimi)}</span><span class="pc">${esc(L.percento(r.centesimi, tot))}</span></span></button>`;
   }).join('');
 }
@@ -218,12 +235,20 @@ async function sinc(p = sincronizza()) {
 const azioni = {
   vai: (v) => vai(v),
   modo(v) { ui.email = $('[name=email]')?.value; Object.assign(ui, { modo: v, errore: '', messaggio: '' }); disegna(); },
-  mese(v) { ui.mese = L.spostaMese(ui.mese, +v); disegna(); },
-  movimenti: () => vai('movimenti', { gruppo: null, cerca: '', limite: 80 }),
+  sposta(v) { ui.periodo = L.spostaPeriodo(ui.periodo, +v); ui.limite = 80; disegna(); },
+  menuPeriodo() { ui.menuPeriodo = !ui.menuPeriodo; disegna(); },
+  scegliTipo(v) {
+    const p = ui.periodo, g = L.oggi(), dentro = p.da <= g && g <= p.a, rif = dentro ? g : p.da;
+    // Personalizzato parte dalle date che si stavano gia' guardando.
+    ui.periodo = v === 'libero' ? (p.tipo === 'tutto' ? L.periodo('libero', L.piuGiorni(g, -30), g) : L.periodo('libero', p.da, dentro ? g : p.a)) : L.periodo(v, rif);
+    ui.menuPeriodo = v === 'libero'; ui.limite = 80; disegna();
+  },
+  movimenti: () => vai('movimenti', { gruppo: null, categoria: null, cerca: '', limite: 80 }),
   menuGrafico() { ui.menuGrafico = !ui.menuGrafico; disegna(); },
   scegliGrafico(v) { grafico = v; ui.menuGrafico = false; try { localStorage.setItem('dindy-grafico', v); } catch { /* vale fino alla chiusura */ } disegna(); },
-  gruppoHome: (v) => vai('movimenti', { gruppo: v, cerca: '', limite: 80 }),
-  filtro(v) { ui.gruppo = v || null; ui.limite = 80; disegna(); },
+  gruppoHome: (v) => vai('movimenti', { gruppo: v, categoria: null, cerca: '', limite: 80 }),
+  filtroCategoria(v) { ui.categoria = ui.categoria === v ? null : v; ui.limite = 80; disegna(); },
+  filtro(v) { ui.gruppo = v || null; ui.categoria = null; ui.limite = 80; disegna(); },
   altri() { ui.limite += 200; $('#elenco').innerHTML = elenco(); },
   nuova: (v) => vai('modifica', { b: nuovaBozza(v || null), tutte: false, da: ui.vista }),
   apri(v) { const m = dati.movimenti.find((x) => x.id === v); if (m) vai('modifica', { b: { ...m, testo: L.daCentesimi(m.centesimi), fresca: true }, tutte: false, da: ui.vista }); },
@@ -303,6 +328,7 @@ document.addEventListener('input', (e) => {
 });
 document.addEventListener('change', async (e) => {
   if (e.target.dataset.c === 'data' && e.target.value) { ui.b.data = e.target.value; disegna(); }
+  if (['da', 'a'].includes(e.target.dataset.c) && e.target.value) { const p = { ...ui.periodo, [e.target.dataset.c]: e.target.value }; ui.periodo = L.periodo('libero', p.da, p.a); ui.limite = 80; disegna(); }
   if (e.target.id === 'file' && e.target.files.length) {
     const file = [...e.target.files];
     Object.assign(ui, { occupato: true, errore: '', importato: null, avanza: null }); disegna();
@@ -322,10 +348,12 @@ window.addEventListener('resize', () => { if (ui.vista === 'home') disegnaMappa(
 window.addEventListener('online', () => dati.utente && sinc());
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible' || !dati.utente) return;
-  if (ui.vista === 'home' && ui.mese < L.oggi().slice(0, 7) && ui.meseVisto !== L.oggi().slice(0, 7)) ui.mese = L.oggi().slice(0, 7);
-  ui.meseVisto = L.oggi().slice(0, 7); sinc();
+  // Se nel frattempo e' cambiato giorno, chi guardava il periodo corrente ritrova quello nuovo.
+  const g = L.oggi(), p = ui.periodo;
+  if (g !== ui.giornoVisto && p.da <= ui.giornoVisto && ui.giornoVisto <= p.a && !['tutto', 'libero'].includes(p.tipo)) ui.periodo = L.periodo(p.tipo, g);
+  ui.giornoVisto = g; sinc();
 });
-ui.meseVisto = ui.mese;
+ui.giornoVisto = L.oggi();
 
 sb.auth.onAuthStateChange((evento, sessione) => {
   if (evento === 'PASSWORD_RECOVERY') { ui.recupero = true; ui.vista = 'accesso'; ui.modo = 'nuova'; }
