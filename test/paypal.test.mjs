@@ -6,13 +6,13 @@ import { leggiPagamento } from '../supabase/functions/pagamento/leggi.js';
 
 const ORA = Date.parse('2026-12-30T10:00:00Z');
 function ambiente(posta) {
-  const stato = { fatte: null, inviati: [], trigger: 0, log: [], codice: 200 };
+  const stato = { fatte: null, inviati: [], saluti: 0, trigger: 0, log: [], codice: 200 };
   const c = vm.createContext({ Date, JSON, Set, String, Number, Error,
     Gmail: { Users: { Messages: { list: () => ({ messages: posta.map((m) => ({ id: m.id })).reverse() }), get: (_, id) => posta.find((m) => m.id === id) } } },
     Utilities: { formatDate: (d) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(d) }, Logger: { log: (x) => stato.log.push(x) },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: () => stato.fatte, setProperty: (_, v) => { assert.ok(v.length < 9000, 'memoria troppo grande'); stato.fatte = v; } }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => stato[k] ?? null, setProperty: (k, v) => { assert.ok(v.length < 9000, 'memoria troppo grande'); stato[k] = v; } }) },
     ScriptApp: { getProjectTriggers: () => [], deleteTrigger() {}, newTrigger: () => ({ timeBased: () => ({ everyMinutes: () => ({ create: () => { stato.trigger++; } }) }) }) },
-    UrlFetchApp: { fetch: (_, o) => { const d = JSON.parse(o.payload); if (Object.keys(d).length && stato.codice === 200) stato.inviati.push(d); return { getResponseCode: () => stato.codice, getContentText: () => 'x' }; } } });
+    UrlFetchApp: { fetch: (_, o) => { const d = JSON.parse(o.payload); if (!Object.keys(d).length) stato.saluti++; if (Object.keys(d).length && stato.codice === 200) stato.inviati.push(d); return { getResponseCode: () => stato.codice, getContentText: () => 'x' }; } } });
   vm.runInContext(readFileSync(new URL('../script/paypal.txt', import.meta.url), 'utf8'), c);
   return { c, stato };
 }
@@ -36,4 +36,10 @@ test('parte da adesso, non ripete, salta le conferme doppie, riprova dopo un err
   c.controlla(); c.controlla(); assert.deepEqual(stato.inviati.map((x) => x.id), ['2', '4']); assert.equal(stato.inviati[1].controlla, true);
   posta.push(m('5', 'Hai pagato 1,00 € EUR a Sosta Commerciante', 3)); stato.codice = 500; assert.throws(() => c.controlla()); stato.codice = 200; c.controlla(); assert.equal(stato.inviati.at(-1).id, '5');
   for (let i = 10; i < 200; i++) posta.push(m('1a2c43df3e64' + i, 'Hai autorizzato un pagamento di 1,00 € EUR a Negozio Lungo Commerciante', 3)); c.controlla();
+});
+test('un saluto al giorno all\'archivio, anche senza ricevute', () => {
+  const { c, stato } = ambiente([]);
+  c.controlla(); c.controlla(); assert.equal(stato.saluti, 1);
+  stato.saluto = String(Date.now() - 21 * 3600000); c.controlla(); assert.equal(stato.saluti, 2); assert.equal(stato.inviati.length, 0);
+  stato.saluto = '0'; stato.codice = 540; assert.throws(() => c.controlla(), /pausa/);
 });

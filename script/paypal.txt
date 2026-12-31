@@ -17,6 +17,7 @@ function avvia() {
 }
 
 function controlla() {
+  tieniSveglio();
   const fatte = memoria(), note = new Set(fatte.map((f) => f.id));
   for (const id of ricevute().reverse()) {
     if (note.has(id)) continue;
@@ -33,6 +34,15 @@ function controlla() {
     } else fatte.push({ id });
     ricorda(fatte);
   }
+}
+
+// Un saluto al giorno: senza attivita' per una settimana l'archivio gratuito andrebbe in pausa.
+function tieniSveglio() {
+  const p = PropertiesService.getScriptProperties(), ora = Date.now();
+  if (ora - Number(p.getProperty('saluto') || 0) < 20 * 3600000) return;
+  const r = manda({});
+  if (r.codice !== 200) throw new Error('Dindy non risponde. Se il progetto Supabase e\' in pausa, riattivalo con Restore. ' + r.testo);
+  p.setProperty('saluto', String(ora));
 }
 
 function ricevute() {
