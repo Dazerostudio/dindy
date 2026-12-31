@@ -1,6 +1,7 @@
 import * as L from './logica.js';
 import { icona, SCEGLIBILI } from './icone.js';
-import { sb, dati, apri, chiudi, sincronizza, salva, elimina, salvaCategoria, importa, leggiCollegamenti, creaCollegamento, scollega } from './dati.js';
+import { sb, dati, apri, chiudi, sincronizza, salva, elimina, salvaCategoria, salvaComune, eliminaComune, importa, leggiCollegamenti, creaCollegamento, scollega } from './dati.js';
+import { vistaCoppia, blocchiCoppia, sceltaCoppia, selettore, strisciaCoppia, bozzaCoppia, azioniCoppia } from './coppia.js';
 import { daRicordare } from './analisi.js';
 import { vistaReport, vistaRisparmio, azioniReport } from './report.js';
 import { vistaAccesso, inviaAccesso } from './accesso.js';
@@ -55,11 +56,11 @@ const viste = {
     return `<div class="pagina" style="padding-bottom:12px;gap:12px">
       <div class="testa">${scegliPeriodo()}
         <div style="display:flex;align-items:center;gap:6px;margin-right:-10px"><button class="link" data-a="movimenti">Movimenti</button><button class="icona" data-a="vai" data-v="menu" aria-label="Menu">${icona('menu', 24)}</button></div></div>
-      ${pannelloPeriodo()}
+      ${selettore('home')}${pannelloPeriodo()}
       <div class="capo"><h1 class="totale">${L.euro(L.totale(mese))}</h1><button class="icona cambia" data-a="menuGrafico" aria-label="Cambia grafico" aria-expanded="${!!ui.menuGrafico}">${icona(grafico, 24)}</button></div>
       <div style="margin-top:-10px"><p class="muto">${totPrima ? `${L.nomePeriodo(prima)}${p.tipo === 'mese' ? ' si era chiuso a' : ':'} ${L.euro(totPrima)}` : quante === 1 ? '1 spesa' : `${quante.toLocaleString('it-IT', { useGrouping: 'always' })} spese`}${ui.attesa ? '. In attesa di rete' : ''}</p></div>
       ${ui.menuGrafico ? `<div class="terzi" role="group" aria-label="Tipo di grafico">${VISTE.map(([v, t]) => `<button class="pasticca" data-a="scegliGrafico" data-v="${v}" aria-pressed="${grafico === v}">${icona(v, 20)}${t}</button>`).join('')}</div>` : ''}
-      ${strisciaSistemare()}${strisciaManca()}${strisciaRimborsi()}
+      ${strisciaSistemare()}${strisciaManca()}${strisciaCoppia()}${strisciaRimborsi()}
       ${L.perGruppo(mese, dati.categorie).length ? '<div class="mappa" id="mappa"></div>' : dati.pronti ? `<div class="vuoto"><h2>${L.totale(mese) ? 'Scegli dove metterle' : dati.movimenti.length ? 'Nessuna spesa in questo periodo' : 'Qui vedrai dove vanno i soldi'}</h2><p class="muto">${L.totale(mese) ? 'Le spese arrivate da sole aspettano una categoria.' : dati.movimenti.length ? 'Tocca Aggiungi spesa per segnare la prima.' : 'Aggiungi una spesa oppure importa lo storico da Monefy.'}</p>${dati.movimenti.length ? '' : '<button class="secondario" data-a="vai" data-v="dati">Importa lo storico</button>'}</div>` : '<div class="vuoto"><p class="muto">Carico le tue spese…</p></div>'}
     </div>
     <div class="fascia"><button class="grande" data-a="nuova">${icona('piu', 28)}Aggiungi spesa</button><div class="griglia">${rapide.map((c) => cella(c, false, 'nuova')).join('')}</div></div>`;
@@ -70,13 +71,14 @@ const viste = {
     let mostra = ui.tutte ? dati.categorie.filter((c) => !c.archiviata || c.id === b.categoria_id) : usate.slice(0, 7);
     if (!ui.tutte && b.categoria_id && !mostra.some((c) => c.id === b.categoria_id) && cat(b.categoria_id)) mostra = [cat(b.categoria_id), ...mostra.slice(0, 6)];
     const spesa = b.tipo === 'spesa', cent = L.inCentesimi(b.testo);
-    const pronta = cent > 0 && (!spesa || b.categoria_id);
-    const dice = !cent ? 'Scrivi l’importo' : !pronta ? 'Scegli una categoria' : spesa ? `Salva in ${nomeCat(b.categoria_id)}` : 'Salva entrata';
+    const pronta = cent > 0 && (!spesa || b.categoria_id) && !(b.coppia?.modo === 'parte' && L.inCentesimi((b.coppia.parte || '').replace('.', ',')) > cent);
+    const dice = !cent ? 'Scrivi l’importo' : !pronta ? 'Scegli una categoria' : spesa ? `Salva in ${nomeCat(b.categoria_id)}${b.coppia ? ', di coppia' : ''}` : 'Salva entrata';
     return `<div class="pagina"><div class="testa"><button class="link" data-a="annulla">Annulla</button><div class="scelta" role="group" aria-label="Tipo">${[['spesa', 'Spesa'], ['entrata', 'Entrata']].map(([v, t]) => `<button data-a="tipo" data-v="${v}" aria-pressed="${b.tipo === v}">${t}</button>`).join('')}</div></div>
       <div class="num importo" aria-live="polite" aria-label="Importo ${esc(b.testo)} euro">${esc(b.testo)} €</div>
       <div class="fila"><label class="pasticca">${esc(L.nomeGiorno(b.data))}<input type="date" data-c="data" aria-label="Data" value="${b.data}" max="${L.piuGiorni(L.oggi(), 366)}"></label>
-        <button class="pasticca" data-a="conto">${b.conto === 'contanti' ? 'Contanti' : 'Carta'}</button>
-        ${spesa ? `<button class="pasticca" data-a="rimborso" aria-pressed="${b.da_rimborsare}">Da rimborsare</button>` : ''}</div>
+        ${b.coppia ? '' : `<button class="pasticca" data-a="conto">${b.conto === 'contanti' ? 'Contanti' : 'Carta'}</button>`}
+        ${spesa && !b.coppia ? `<button class="pasticca" data-a="rimborso" aria-pressed="${b.da_rimborsare}">Da rimborsare</button>` : ''}${spesa && dati.coppia?.attiva ? `<button class="pasticca" data-a="diCoppia" aria-pressed="${!!b.coppia}">${icona('coppia', 20)}Di coppia</button>` : ''}</div>
+      ${spesa && b.coppia ? sceltaCoppia(b, cent) : ''}
       <input class="campo" data-c="nota" aria-label="Nota" placeholder="${spesa ? 'Dove o cosa (facoltativo)' : 'Da chi (facoltativo)'}" maxlength="300" enterkeyhint="done" autocomplete="off" value="${esc(b.nota)}">
       ${spesa ? `<div class="griglia">${mostra.map((c) => cella(c, c.id === b.categoria_id, 'categoria')).join('')}${ui.tutte ? '' : `<button class="cella" style="background:#DCE1EC" data-a="tutte">${icona('altro', 22)}Altre</button>`}</div>` : ''}
       <div class="tasti">${['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫'].map((t) => `<button data-a="tasto" data-v="${t}" aria-label="${t === '⌫' ? 'Cancella' : t === ',' ? 'Virgola' : t}">${t === '⌫' ? icona('cancella', 26) : t}</button>`).join('')}</div>
@@ -99,7 +101,7 @@ const viste = {
       <label class="etichetta">Dove<input class="campo" data-c="nota" maxlength="300" enterkeyhint="done" autocomplete="off" placeholder="Nome del negozio" value="${esc(ui.b.nota)}"></label>
       ${s ? `<button class="proposta" style="background:${colore(s.gruppo)}" data-a="sistemaIn" data-v="${s.id}">${icona(s.icona, 28)}<span><b>Salva in ${esc(s.nome)}</b><span>Come le altre volte</span></span></button>` : ''}
       <h2>${s ? 'Oppure scegli' : 'Dove la mettiamo?'}</h2><div class="griglia">${(ui.tutte ? usate : usate.slice(0, 7)).map((c) => cella(c, false, 'sistemaIn')).join('')}${ui.tutte ? '' : `<button class="cella" style="background:#DCE1EC" data-a="tutte">${icona('altro', 22)}Altre</button>`}</div>
-      <div class="fila"><button class="pasticca" data-a="rimborso" aria-pressed="${ui.b.da_rimborsare}">Da rimborsare</button></div>
+      <div class="fila"><button class="pasticca" data-a="rimborso" aria-pressed="${ui.b.da_rimborsare}">Da rimborsare</button>${dati.coppia?.attiva ? `<button class="pasticca" data-a="passaCoppia">${icona('coppia', 20)}Di coppia</button>` : ''}</div>
       <p class="muto">${m.negozio ? 'La prossima volta, in questo negozio, Dindy userà da sola il nome e la categoria che scegli ora.' : ''}${altri > 0 ? ` Dopo questa ${altri === 1 ? 'ne resta un’altra' : `ne restano altre ${altri}`}.` : ''}</p></div>`;
   },
 
@@ -125,15 +127,17 @@ const viste = {
   },
 
   menu() {
-    const n = ricordi().length, righe = [['report', 'Report', 'Cosa è salito e cosa è sceso'], ['risparmio', 'Risparmio', n ? (n === 1 ? 'Forse manca una spesa' : `Forse mancano ${n} spese`) : 'Quanto puoi tagliare in un anno'], ['portafogli', 'Portafogli', 'Le tue categorie'], ['collega', 'Pagamenti automatici', 'Apple Pay e PayPal', 'telefono'], ['dati', 'Dati e account', 'Esporta, importa, esci']];
+    const n = ricordi().length, righe = [['report', 'Report', 'Cosa è salito e cosa è sceso'], ['risparmio', 'Risparmio', n ? (n === 1 ? 'Forse manca una spesa' : `Forse mancano ${n} spese`) : 'Quanto puoi tagliare in un anno'], ['portafogli', 'Portafogli', 'Conto di coppia e categorie'], ['collega', 'Pagamenti automatici', 'Apple Pay e PayPal', 'telefono'], ['dati', 'Dati e account', 'Esporta, importa, esci']];
     return `<div class="pagina">${testa('home', 'Home')}<h1>Dindy</h1><nav class="menu">${righe.map(([v, t, d, i]) => `<button data-a="${v === 'collega' ? 'collega' : 'vai'}" data-v="${v}">${icona(i || v, 26)}<span><b>${t}</b><span class="piccolo">${d}</span></span>${icona('avanti', 18)}</button>`).join('')}</nav></div>`;
   },
 
+  coppia: () => vistaCoppia(ui),
   report: () => vistaReport(ui, testa),
   risparmio: () => vistaRisparmio(ui, testa, ricordi()),
 
   portafogli() {
     return `<div class="pagina">${testa('menu', 'Menu')}<h1>Portafogli</h1>
+      ${blocchiCoppia(ui)}
       <h2 style="margin-top:8px">Categorie</h2>${L.GRUPPI.map((g) => { const l = dati.categorie.filter((c) => c.gruppo === g.id && !c.archiviata); return `<div class="gruppo" style="background:${g.colore}"><h2>${g.nome}</h2><div class="fila">${l.map((c) => `<button class="pasticca" data-a="categoriaApri" data-v="${c.id}">${icona(c.icona, 20)}${esc(c.nome)}</button>`).join('')}</div></div>`; }).join('')}
       ${dati.categorie.some((c) => c.archiviata) ? `<div class="gruppo" style="background:var(--fondo)"><h2>Archiviate</h2><div class="fila">${dati.categorie.filter((c) => c.archiviata).map((c) => `<button class="pasticca" data-a="categoriaApri" data-v="${c.id}">${icona(c.icona, 20)}${esc(c.nome)}</button>`).join('')}</div></div>` : ''}
       <button class="primario" data-a="categoriaApri">Nuova categoria</button></div>`;
@@ -163,7 +167,7 @@ const viste = {
 const cella = (c, attiva, azione) => `<button class="cella" style="background:${colore(c.gruppo)}" data-a="${azione}" data-v="${c.id}" ${azione === 'categoria' ? `aria-pressed="${attiva}"` : ''}>${icona(c.icona, 22)}<span>${esc(c.nome)}</span></button>`;
 const titolo = (m) => m.nota || nomeCat(m.categoria_id) || (m.tipo === 'entrata' ? 'Entrata' : 'Pagamento');
 const quadro = (m) => { const c = cat(m.categoria_id); return `<span class="q" style="background:${m.tipo === 'entrata' ? '#DDF3E6' : colore(c?.gruppo)}">${icona(m.tipo === 'entrata' ? 'giu' : c?.icona, 23)}</span>`; };
-const voce = (m, sotto) => `<button class="voce" data-a="apri" data-v="${m.id}">${quadro(m)}<span class="t"><b>${esc(titolo(m))}</b><span class="piccolo">${esc(sotto || (m.tipo === 'entrata' ? 'Entrata' : nomeCat(m.categoria_id) || 'Da sistemare') + (m.da_rimborsare ? (m.rimborsata_il ? ', rimborsata' : ', da rimborsare') : ''))}</span></span><span class="num">${m.tipo === 'entrata' ? '+' : ''}${L.euro(m.centesimi)}</span></button>`;
+const voce = (m, sotto) => `<button class="voce" data-a="apri" data-v="${m.id}">${quadro(m)}<span class="t"><b>${esc(titolo(m))}</b><span class="piccolo">${esc(sotto || (m.tipo === 'entrata' ? 'Entrata' : nomeCat(m.categoria_id) || 'Da sistemare') + (m.comune ? ', la tua parte' : '') + (m.da_rimborsare ? (m.rimborsata_il ? ', rimborsata' : ', da rimborsare') : ''))}</span></span><span class="num">${m.tipo === 'entrata' ? '+' : ''}${L.euro(m.centesimi)}</span></button>`;
 // Dentro un gruppo si vede quanto pesa ogni categoria; toccandola restano solo le sue spese.
 function dettaglioGruppo() {
   if (!ui.gruppo) return '';
@@ -193,7 +197,7 @@ const scorri = (m) => `<div class="scorri">${voce(m)}<button class="via" data-a=
 // Promemoria messi da parte: valgono per questo telefono e per quel mese.
 let messiViaLetti = [];
 try { messiViaLetti = JSON.parse(localStorage.getItem('dindy-promemoria')) || []; } catch { /* si riparte da zero */ }
-const ricordi = () => daRicordare(dati.movimenti, dati.categorie, L.oggi()).filter((r) => !messiViaLetti.includes(r.chiave));
+const ricordi = () => daRicordare(dati.movimenti, dati.categorie, L.oggi()).filter((r) => !messiViaLetti.includes(r.chiave) && !(dati.coppia?.attiva && dati.coppia.affitto_centesimi && r.categoria_id === L.trovaCategoria('Affitto', dati.categorie)?.id));
 function strisciaManca() {
   const l = ricordi();
   return l.length ? `<button class="striscia" data-a="vai" data-v="risparmio"><span><b>Manca ${esc(l[0].nome)}?</b><span class="piccolo">${l.length > 1 ? `E ${l.length === 2 ? 'un’altra spesa' : `altre ${l.length - 1} spese`} che di solito segni` : `Di solito la segni entro il ${l[0].giorno} del mese`}</span></span><span class="link">Guarda</span></button>` : '';
@@ -251,7 +255,7 @@ async function sinc(p = sincronizza()) {
   ui.attesa = !!e.inAttesa;
   if (e.errore) { avviso(e.errore); return sinc(); }
   // Non si ridisegna sotto le dita di chi sta scrivendo.
-  if (['home', 'rimborsi', 'report', 'menu'].includes(ui.vista)) disegna();
+  if (['home', 'coppia', 'rimborsi', 'report', 'menu'].includes(ui.vista)) disegna();
   else if (ui.vista === 'movimenti') $('#elenco').innerHTML = elenco();
 }
 
@@ -273,8 +277,10 @@ const azioni = {
   filtroCategoria(v) { ui.categoria = ui.categoria === v ? null : v; ui.limite = 80; disegna(); },
   filtro(v) { ui.gruppo = v || null; ui.categoria = null; ui.limite = 80; disegna(); },
   altri() { ui.limite += 200; $('#elenco').innerHTML = elenco(); },
-  nuova: (v) => vai('modifica', { b: nuovaBozza(v || null), tutte: false, da: ui.vista }),
-  apri(v) { const m = dati.movimenti.find((x) => x.id === v); if (m) vai('modifica', { b: { ...m, testo: L.daCentesimi(m.centesimi), fresca: true }, tutte: false, da: ui.vista }); },
+  ...azioniCoppia(ui, { vai, disegna: () => disegna(), avviso, sinc: (p) => sinc(p), conAttesa: (f) => conAttesa(f) }),
+  passaCoppia() { const m = dati.movimenti.find((x) => x.id === ui.b.id); vai('modifica', { b: { ...m, nota: ui.b.nota, testo: L.daCentesimi(m.centesimi), fresca: true, categoria_id: L.suggerisci(m, dati.movimenti, dati.categorie), coppia: bozzaCoppia() }, tutte: false, da: 'home' }); },
+  nuova: (v) => vai('modifica', { b: { ...nuovaBozza(v || null), coppia: ui.vista === 'coppia' ? bozzaCoppia() : null }, tutte: false, da: ui.vista }),
+  apri(v) { if (v.startsWith('c:')) return azioni.apriComune(v.slice(2)); const m = dati.movimenti.find((x) => x.id === v); if (m) vai('modifica', { b: { ...m, testo: L.daCentesimi(m.centesimi), fresca: true }, tutte: false, da: ui.vista }); },
   sistema(v) { const m = dati.movimenti.find((x) => x.id === v); vai('sistema', { b: { ...m }, tutte: false }); },
   sistemaIn(v) {
     const { id, nota, da_rimborsare } = ui.b, prima = dati.movimenti.find((x) => x.id === id);
@@ -313,6 +319,8 @@ const azioni = {
   salva() {
     const b = ui.b, spesa = b.tipo === 'spesa', centesimi = L.inCentesimi(b.testo);
     if (!centesimi || (spesa && !b.categoria_id)) return;
+    if (b.coppia && spesa) return azioni.salvaDiCoppia(b, centesimi, L.nomeComune(cat(b.categoria_id)));
+    if (b.comune) { sinc(eliminaComune(b.comune)); b.id = null; }
     const rimb = spesa && b.da_rimborsare;
     const m = { id: b.id || crypto.randomUUID(), data: b.data, centesimi, tipo: b.tipo, categoria_id: spesa ? b.categoria_id : null, nota: b.nota.trim(), conto: b.conto || null, origine: b.origine || 'manuale', ...(b.negozio ? { negozio: b.negozio } : {}), da_rimborsare: rimb, rimborsata_il: rimb ? b.rimborsata_il : null };
     const p = salva(m);
@@ -320,8 +328,8 @@ const azioni = {
     avviso(`${L.euro(centesimi)} ${spesa ? 'in ' + nomeCat(m.categoria_id) : 'di entrata'}`, b.id ? null : 'Annulla', () => { sinc(elimina(m.id)); disegna(); });
     sinc(p);
   },
-  elimina() { const m = dati.movimenti.find((x) => x.id === ui.b.id); const p = elimina(m.id); vai(ui.da || 'home'); avviso('Movimento eliminato', 'Annulla', () => { sinc(salva(m)); disegna(); }); sinc(p); },
-  eliminaRiga(v) { const m = dati.movimenti.find((x) => x.id === v); const p = elimina(v); disegna(); avviso('Movimento eliminato', 'Annulla', () => { sinc(salva(m)); disegna(); }); sinc(p); },
+  elimina() { if (ui.b.comune) { const id = ui.b.comune; vai(ui.da || 'home'); return azioni.togliComune(id); } const m = dati.movimenti.find((x) => x.id === ui.b.id); const p = elimina(m.id); vai(ui.da || 'home'); avviso('Movimento eliminato', 'Annulla', () => { sinc(salva(m)); disegna(); }); sinc(p); },
+  eliminaRiga(v) { if (v.startsWith('c:')) return azioni.togliComune(v.slice(2)); const m = dati.movimenti.find((x) => x.id === v); const p = elimina(v); disegna(); avviso('Movimento eliminato', 'Annulla', () => { sinc(salva(m)); disegna(); }); sinc(p); },
   rimborsata(v) { const p = salva({ id: v, rimborsata_il: L.oggi() }); disegna(); avviso('Segnata come rimborsata', 'Annulla', () => { sinc(salva({ id: v, rimborsata_il: null })); disegna(); }); sinc(p); },
   categoriaApri: (v) => vai('categoria', { c: { ...(cat(v) || { nome: '', gruppo: 'tempo', icona: 'stella' }) } }),
   gruppoCategoria(v) { ui.c.gruppo = v; disegna(); },
@@ -353,6 +361,8 @@ document.addEventListener('click', (e) => { const b = e.target.closest('[data-a]
 document.addEventListener('input', (e) => {
   const c = e.target.dataset.c, v = e.target.value;
   if (c === 'nota') ui.b.nota = v;
+  if (c === 'viaggio') ui.b.coppia.viaggio = v;
+  if (c === 'miaParte') { ui.b.coppia.parte = v; ui.ricalcola?.(); }
   if (c === 'nomeCategoria') ui.c.nome = v;
   if (c === 'cerca') { ui.cerca = v; ui.limite = 80; $('#elenco').innerHTML = elenco(); }
 });
@@ -370,6 +380,7 @@ document.addEventListener('submit', async (e) => {
   e.preventDefault();
   if (ui.occupato) return;
   if (e.target.dataset.f === 'categoria') { const { id, gruppo, icona: i } = ui.c; const nome = ui.c.nome.trim(); if (nome) registraCategoria({ ...(id ? { id } : {}), nome, gruppo, icona: i }); return; }
+  if (['attivaCoppia', 'accettaInvito', 'affitto'].includes(e.target.dataset.f)) return azioni[e.target.dataset.f](Object.fromEntries(new FormData(e.target)));
   await inviaAccesso(e.target, ui, disegna);
   disegna();
 });
@@ -390,7 +401,7 @@ sb.auth.onAuthStateChange((evento, sessione) => {
   if (evento === 'PASSWORD_RECOVERY') { ui.recupero = true; ui.vista = 'accesso'; ui.modo = 'nuova'; }
   const u = sessione?.user;
   if (u && dati.utente?.id !== u.id) { apri({ id: u.id, email: u.email }); if (!ui.recupero) ui.vista = 'home'; disegna(); setTimeout(() => sinc(), 0); }
-  else if (!u) { chiudi(); Object.assign(ui, { vista: 'accesso', modo: ui.modo === 'nuova' ? 'entra' : ui.modo }); disegna(); }
+  else if (!u) { chiudi(); Object.assign(ui, { rep: null, vista: 'accesso', modo: ui.modo === 'nuova' ? 'entra' : ui.modo }); disegna(); }
   else if (evento === 'PASSWORD_RECOVERY') disegna();
 });
 if ('serviceWorker' in navigator) {

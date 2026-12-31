@@ -1,0 +1,6 @@
+-- Copia di riferimento (passo 3). La struttura completa e' nelle migrazioni conto_di_coppia e spesa_fissa_con_nome del progetto.
+-- coppie: spesa fissa della casa (nome, importo, chi paga, parte della persona 1).
+-- membri: posto 1 = chi ha creato il conto, posto 2 = persona invitata (user_id vuoto finche' non accetta); attiva = interruttore personale.
+-- comuni: spese divise. parte1 e' la quota del posto 1, il resto e' dell'altra persona; saldata_il quando i soldi sono stati restituiti.
+-- Regole per riga: private.mia_coppia() limita tutto alla propria coppia; ognuno cambia solo il proprio nome e interruttore.
+-- Funzioni: attiva_coppia, invito, accetta_invito, annulla_coppia. L'invito vale solo per chi ha confermato quella email.
