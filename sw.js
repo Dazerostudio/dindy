@@ -1,6 +1,6 @@
 // Prima la rete, poi la copia salvata: l'app si apre anche senza connessione.
 const COPIA = 'dindy-1';
-const FILE = ['./', 'index.html', 'stile.css', 'manifest.webmanifest', 'js/app.js', 'js/dati.js', 'js/icone.js', 'js/logica.js', 'vendor/supabase.js', 'font/bricolage.woff2', 'font/instrument.woff2', 'icone/icona.svg'];
+const FILE = ['./', 'index.html', 'stile.css', 'manifest.webmanifest', 'js/app.js', 'js/accesso.js', 'js/dati.js', 'js/icone.js', 'js/logica.js', 'vendor/supabase.js', 'font/bricolage.woff2', 'font/instrument.woff2', 'icone/icona.svg'];
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(COPIA).then((c) => c.addAll(FILE))); });
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((x) => x.startsWith('dindy-') && x !== COPIA).map((x) => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {
