@@ -1,6 +1,6 @@
 import * as L from './logica.js';
 import { icona, SCEGLIBILI } from './icone.js';
-import { sb, dati, apri, chiudi, sincronizza, salva, elimina, salvaCategoria, importa } from './dati.js';
+import { sb, dati, apri, chiudi, sincronizza, salva, elimina, salvaCategoria, importa, leggiCollegamenti, creaCollegamento, scollega } from './dati.js';
 import { vistaAccesso, inviaAccesso } from './accesso.js';
 
 const $ = (s) => document.querySelector(s);
@@ -19,7 +19,7 @@ function avviso(testo, azione, fai) {
 }
 
 function vai(vista, extra = {}) {
-  Object.assign(ui, { errore: '', messaggio: '' }, extra, { vista });
+  Object.assign(ui, { errore: '', messaggio: '', importato: null }, extra, { vista });
   history.pushState({ vista }, '');
   disegna(); window.scrollTo(0, 0);
 }
@@ -38,8 +38,8 @@ const viste = {
       <div class="testa"><div style="display:flex;align-items:center;margin-left:-12px"><button class="icona" data-a="mese" data-v="-1" aria-label="Mese precedente">${icona('indietro', 20)}</button><b style="font-weight:600">${L.nomeMese(ui.mese, anno)}</b><button class="icona" data-a="mese" data-v="1" aria-label="Mese successivo" ${ui.mese >= qui ? 'disabled' : ''}>${icona('avanti', 20)}</button></div>
         <div style="display:flex;align-items:center;gap:6px;margin-right:-10px"><button class="link" data-a="movimenti">Movimenti</button><button class="icona" data-a="vai" data-v="impostazioni" aria-label="Impostazioni">${icona('opzioni', 22)}</button></div></div>
       <div><h1 class="totale">${L.euro(L.totale(mese))}</h1><p class="muto">${totPrima ? `${L.nomeMese(prima, anno)} si era chiuso a ${L.euro(totPrima)}` : 'Speso in questo mese'}${ui.attesa ? '. In attesa di rete' : ''}</p></div>
-      ${strisciaRimborsi()}
-      ${L.totale(mese) ? '<div class="mappa" id="mappa"></div>' : dati.pronti ? `<div class="vuoto"><h2>${dati.movimenti.length ? 'Nessuna spesa in questo mese' : 'Qui vedrai dove vanno i soldi'}</h2><p class="muto">${dati.movimenti.length ? 'Tocca Aggiungi spesa per segnare la prima.' : 'Aggiungi una spesa oppure importa lo storico da Monefy.'}</p>${dati.movimenti.length ? '' : '<button class="secondario" data-a="vai" data-v="impostazioni">Importa lo storico</button>'}</div>` : '<div class="vuoto"><p class="muto">Carico le tue spese…</p></div>'}
+      ${strisciaSistemare()}${strisciaRimborsi()}
+      ${L.perGruppo(mese, dati.categorie).length ? '<div class="mappa" id="mappa"></div>' : dati.pronti ? `<div class="vuoto"><h2>${L.totale(mese) ? 'Scegli dove metterle' : dati.movimenti.length ? 'Nessuna spesa in questo mese' : 'Qui vedrai dove vanno i soldi'}</h2><p class="muto">${L.totale(mese) ? 'Le spese arrivate da sole aspettano una categoria.' : dati.movimenti.length ? 'Tocca Aggiungi spesa per segnare la prima.' : 'Aggiungi una spesa oppure importa lo storico da Monefy.'}</p>${dati.movimenti.length ? '' : '<button class="secondario" data-a="vai" data-v="impostazioni">Importa lo storico</button>'}</div>` : '<div class="vuoto"><p class="muto">Carico le tue spese…</p></div>'}
     </div>
     <div class="fascia"><button class="grande" data-a="nuova">${icona('piu', 28)}Aggiungi spesa</button><div class="griglia">${rapide.map((c) => cella(c, false, 'nuova')).join('')}</div></div>`;
   },
@@ -69,6 +69,28 @@ const viste = {
       ${strisciaRimborsi()}<div class="elenco" id="elenco" style="flex:1">${elenco()}</div><button class="primario" data-a="nuova">${icona('piu', 22)}Aggiungi spesa</button></div>`;
   },
 
+  sistema() {
+    const m = dati.movimenti.find((x) => x.id === ui.b.id), s = cat(L.suggerisci(m, dati.movimenti, dati.categorie));
+    const usate = L.piuUsate(dati.movimenti, dati.categorie, L.piuGiorni(L.oggi(), -90)).filter((c) => c.id !== s?.id);
+    const altri = dati.movimenti.filter(L.daSistemare).length - 1;
+    return `<div class="pagina"><div class="testa"><button class="link" data-a="vai" data-v="home">Più tardi</button><button class="link" data-a="apri" data-v="${m.id}">Modifica</button></div>
+      <div><div class="num importo">${L.euro(m.centesimi)}</div><p class="muto">${esc(L.nomeGiorno(m.data))}${m.origine === 'applepay' && m.creato_il ? ` alle ${L.ora(m.creato_il)}, Apple Pay` : m.origine === 'paypal' ? ', PayPal' : ''}</p></div>
+      <label class="etichetta">Dove<input class="campo" data-c="nota" maxlength="300" enterkeyhint="done" autocomplete="off" placeholder="Nome del negozio" value="${esc(ui.b.nota)}"></label>
+      ${s ? `<button class="proposta" style="background:${colore(s.gruppo)}" data-a="sistemaIn" data-v="${s.id}">${icona(s.icona, 28)}<span><b>Salva in ${esc(s.nome)}</b><span>Come le altre volte</span></span></button>` : ''}
+      <h2>${s ? 'Oppure scegli' : 'Dove la mettiamo?'}</h2><div class="griglia">${(ui.tutte ? usate : usate.slice(0, 7)).map((c) => cella(c, false, 'sistemaIn')).join('')}${ui.tutte ? '' : `<button class="cella" style="background:#DCE1EC" data-a="tutte">${icona('altro', 22)}Altre</button>`}</div>
+      <div class="fila"><button class="pasticca" data-a="rimborso" aria-pressed="${ui.b.da_rimborsare}">Da rimborsare</button></div>
+      <p class="muto">${m.negozio ? 'La prossima volta, in questo negozio, Dindy userà da sola il nome e la categoria che scegli ora.' : ''}${altri > 0 ? ` Dopo questa ${altri === 1 ? 'ne resta un’altra' : `ne restano altre ${altri}`}.` : ''}</p></div>`;
+  },
+
+  collega() {
+    const l = dati.collegamenti;
+    return `<div class="pagina">${testa('impostazioni', 'Impostazioni')}<h1>Apple Pay</h1><p>Ogni pagamento con Apple Pay arriva qui da solo, con importo e negozio.</p>
+      ${ui.indirizzo ? `<div class="esito"><h2>Indirizzo pronto</h2><p>Copialo e incollalo nell’automazione. Lo vedi solo adesso: è come una chiave, non mandarlo a nessuno.</p><button class="primario" data-a="copia">Copia indirizzo</button></div>
+      <h2>Crea l’automazione</h2><ol class="passi"><li>Apri <b>Comandi Rapidi</b>, scheda <b>Automazione</b>, tocca <b>+</b> e scegli <b>Transazione</b> (o Wallet).</li><li>Lascia selezionate le tue carte, scegli <b>Esegui immediatamente</b> e vai avanti con una nuova automazione vuota.</li><li>Aggiungi l’azione <b>Ottieni contenuti di URL</b> e incolla l’indirizzo.</li><li>Apri i dettagli dell’azione: metodo <b>POST</b>, corpo della richiesta <b>JSON</b>.</li><li>Aggiungi un campo di testo <b>importo</b>: come valore scegli <b>Input comando rapido</b>, toccalo e scegli <b>Importo</b>.</li><li>Aggiungi un campo di testo <b>negozio</b>: stesso valore, ma scegli <b>Esercente</b>.</li><li>Aggiungi l’azione <b>Mostra notifica</b> con <b>Contenuti dell’URL</b>, poi salva.</li></ol>` : `<button class="primario" data-a="creaCollegamento" ${ui.occupato ? 'disabled' : ''}>${ui.occupato ? 'Un attimo…' : 'Crea un collegamento'}</button>`}
+      ${ui.errore ? `<p class="errore" role="alert">${esc(ui.errore)}</p>` : ''}
+      ${l?.length ? `<h2>Collegamenti attivi</h2><div>${l.map((c) => `<div class="voce"><span class="t"><b>${c.tipo === 'paypal' ? 'PayPal' : 'Apple Pay'}</b><span class="piccolo">${c.ultimo_uso ? `Ultimo pagamento: ${L.nomeGiorno(L.oggi(new Date(c.ultimo_uso))).toLowerCase()} alle ${L.ora(c.ultimo_uso)}` : 'Nessun pagamento ancora'}</span></span><button class="pasticca" data-a="scollega" data-v="${c.id}">Rimuovi</button></div>`).join('')}</div>` : ''}</div>`;
+  },
+
   rimborsi() {
     const tutte = dati.movimenti.filter((m) => m.tipo === 'spesa' && m.da_rimborsare), da = tutte.filter((m) => !m.rimborsata_il), fatte = tutte.filter((m) => m.rimborsata_il);
     return `<div class="pagina" style="gap:22px">${testa('home', 'Home')}<div><p style="font-size:20px;font-weight:600">Da farti rimborsare</p><h1 class="importo">${L.euro(da.reduce((s, m) => s + m.centesimi, 0))}</h1><p class="muto">Queste spese non entrano nel tuo totale</p></div>
@@ -78,13 +100,15 @@ const viste = {
 
   impostazioni() {
     return `<div class="pagina">${testa('home', 'Home')}<h1>Impostazioni</h1>
+      <button class="striscia" data-a="collega"><span><b>Pagamenti automatici</b><span class="piccolo">Le spese con Apple Pay si segnano da sole</span></span><span class="link">Apri</span></button>
       <h2 style="margin-top:8px">Categorie</h2>${L.GRUPPI.map((g) => { const l = dati.categorie.filter((c) => c.gruppo === g.id && !c.archiviata); return `<div class="gruppo" style="background:${g.colore}"><h2>${g.nome}</h2><div class="fila">${l.map((c) => `<button class="pasticca" data-a="categoriaApri" data-v="${c.id}">${icona(c.icona, 20)}${esc(c.nome)}</button>`).join('')}</div></div>`; }).join('')}
       ${dati.categorie.some((c) => c.archiviata) ? `<div class="gruppo" style="background:var(--fondo)"><h2>Archiviate</h2><div class="fila">${dati.categorie.filter((c) => c.archiviata).map((c) => `<button class="pasticca" data-a="categoriaApri" data-v="${c.id}">${icona(c.icona, 20)}${esc(c.nome)}</button>`).join('')}</div></div>` : ''}
       <button class="primario" data-a="categoriaApri">Nuova categoria</button>
       <h2 style="margin-top:14px">I tuoi dati</h2><p class="muto">${dati.movimenti.length ? `${dati.movimenti.length.toLocaleString('it-IT', { useGrouping: 'always' })} movimenti salvati.` : 'Nessun movimento salvato.'} L’esportazione è la tua copia di sicurezza: falla ogni tanto.</p>
       <button class="secondario" data-a="esporta" ${dati.movimenti.length ? '' : 'disabled'}>Esporta tutto</button>
-      <button class="secondario" data-a="scegliFile" ${ui.occupato ? 'disabled' : ''}>${ui.occupato ? 'Importo le spese…' : 'Importa lo storico'}</button><input id="file" type="file" accept=".csv,text/csv,text/plain" multiple hidden>
-      ${ui.errore ? `<p class="errore" role="alert">${esc(ui.errore)}</p>` : ''}${ui.messaggio ? `<p role="status">${esc(ui.messaggio)}</p>` : ''}
+      ${statoImport()}
+      <button class="secondario" data-a="scegliFile" ${ui.occupato ? 'disabled' : ''}>${ui.occupato ? 'Importazione in corso' : storico().length ? 'Importa un altro file' : 'Importa lo storico'}</button><input id="file" type="file" accept=".csv,text/csv,text/plain" multiple hidden>
+      ${ui.errore ? `<p class="errore" role="alert">${esc(ui.errore)}</p>` : ''}
       <button class="pericolo" data-a="esci">Esci da ${esc(dati.utente?.email)}</button></div>`;
   },
 
@@ -100,9 +124,22 @@ const viste = {
 };
 
 const cella = (c, attiva, azione) => `<button class="cella" style="background:${colore(c.gruppo)}" data-a="${azione}" data-v="${c.id}" ${azione === 'categoria' ? `aria-pressed="${attiva}"` : ''}>${icona(c.icona, 22)}<span>${esc(c.nome)}</span></button>`;
-const titolo = (m) => m.nota || nomeCat(m.categoria_id) || 'Entrata';
+const titolo = (m) => m.nota || nomeCat(m.categoria_id) || (m.tipo === 'entrata' ? 'Entrata' : 'Pagamento');
 const quadro = (m) => { const c = cat(m.categoria_id); return `<span class="q" style="background:${m.tipo === 'entrata' ? '#DDF3E6' : colore(c?.gruppo)}">${icona(m.tipo === 'entrata' ? 'giu' : c?.icona, 23)}</span>`; };
-const voce = (m, sotto) => `<button class="voce" data-a="apri" data-v="${m.id}">${quadro(m)}<span class="t"><b>${esc(titolo(m))}</b><span class="piccolo">${esc(sotto || (m.tipo === 'entrata' ? 'Entrata' : nomeCat(m.categoria_id)) + (m.da_rimborsare ? (m.rimborsata_il ? ', rimborsata' : ', da rimborsare') : ''))}</span></span><span class="num">${m.tipo === 'entrata' ? '+' : ''}${L.euro(m.centesimi)}</span></button>`;
+const voce = (m, sotto) => `<button class="voce" data-a="apri" data-v="${m.id}">${quadro(m)}<span class="t"><b>${esc(titolo(m))}</b><span class="piccolo">${esc(sotto || (m.tipo === 'entrata' ? 'Entrata' : nomeCat(m.categoria_id) || 'Da sistemare') + (m.da_rimborsare ? (m.rimborsata_il ? ', rimborsata' : ', da rimborsare') : ''))}</span></span><span class="num">${m.tipo === 'entrata' ? '+' : ''}${L.euro(m.centesimi)}</span></button>`;
+const storico = () => dati.movimenti.filter((m) => m.origine === 'monefy');
+function statoImport() {
+  const s = storico(), n = (x) => x.toLocaleString('it-IT', { useGrouping: 'always' });
+  if (ui.occupato) return `<div class="esito" role="status"><h2>Importo lo storico…</h2><p>${ui.avanza ? `${n(ui.avanza[0])} di ${n(ui.avanza[1])} movimenti` : 'Leggo il file'}</p><progress ${ui.avanza ? `value="${ui.avanza[0]}" max="${ui.avanza[1]}"` : ''}></progress></div>`;
+  if (ui.importato) return `<div class="esito fatto" role="status"><h2>${ui.importato.nuove ? 'Importazione completata' : 'Era già tutto importato'}</h2><p>${ui.importato.nuove ? `${n(ui.importato.nuove)} movimenti importati.${ui.importato.presenti ? ` ${n(ui.importato.presenti)} c’erano già.` : ''}` : 'Non ho aggiunto doppioni.'}</p></div>`;
+  return s.length ? `<div class="esito fatto"><h2>Storico importato</h2><p>${n(s.length)} movimenti, dal ${s.at(-1).data.split('-').reverse().join('/')} al ${s[0].data.split('-').reverse().join('/')}</p></div>` : '';
+}
+// La riga scorre verso sinistra e scopre Elimina: e' uno scorrimento nativo, senza gesti inventati.
+const scorri = (m) => `<div class="scorri">${voce(m)}<button class="via" data-a="eliminaRiga" data-v="${m.id}" aria-label="Elimina ${esc(titolo(m))}">Elimina</button></div>`;
+function strisciaSistemare() {
+  const l = dati.movimenti.filter(L.daSistemare);
+  return l.length ? `<button class="striscia forte" data-a="sistema" data-v="${l[0].id}"><span><b>${l.length === 1 ? '1 spesa da sistemare' : l.length + ' spese da sistemare'}</b><span class="piccolo">${esc(l[0].nota || 'Pagamento')}, ${L.euro(l[0].centesimi)}</span></span><span class="link">Sistema</span></button>` : '';
+}
 function strisciaRimborsi() {
   const da = dati.movimenti.filter((m) => m.tipo === 'spesa' && m.da_rimborsare && !m.rimborsata_il);
   return da.length ? `<button class="striscia" data-a="vai" data-v="rimborsi"><span><b>Da farti rimborsare, ${L.euro(da.reduce((s, m) => s + m.centesimi, 0))}</b><span class="piccolo">${da.length === 1 ? '1 spesa' : da.length + ' spese'}</span></span><span class="link">Apri</span></button>` : '';
@@ -115,14 +152,15 @@ function elenco() {
   const giorni = new Map();
   for (const m of l.slice(0, ui.limite)) giorni.set(m.data, [...(giorni.get(m.data) || []), m]);
   const capo = ui.cerca.trim() || ui.gruppo ? `<p class="muto">${l.length === 1 ? '1 movimento' : l.length.toLocaleString('it-IT') + ' movimenti'}, ${L.euro(L.totale(l))}</p>` : '';
-  return capo + [...giorni].map(([g, ms]) => `<div class="giorno"><div><h3>${L.nomeGiorno(g)}</h3>${L.totale(ms) ? `<span>${L.euro(L.totale(ms))}</span>` : ''}</div>${ms.map((m) => voce(m)).join('')}</div>`).join('') + (l.length > ui.limite ? '<button class="secondario" data-a="altri">Mostra altri</button>' : '');
+  return capo + [...giorni].map(([g, ms]) => `<div class="giorno"><div><h3>${L.nomeGiorno(g)}</h3>${L.totale(ms) ? `<span>${L.euro(L.totale(ms))}</span>` : ''}</div>${ms.map(scorri).join('')}</div>`).join('') + (l.length > ui.limite ? '<button class="secondario" data-a="altri">Mostra altri</button>' : '');
 }
 function disegnaMappa() {
   const el = $('#mappa'); if (!el) return;
   const w = el.clientWidth, h = el.clientHeight, ms = dati.movimenti.filter((m) => m.data.startsWith(ui.mese));
-  el.innerHTML = L.riquadri(L.perGruppo(ms, dati.categorie), w, h).map((r) => {
+  const gruppi = L.perGruppo(ms, dati.categorie), tot = gruppi.reduce((s, g) => s + g.centesimi, 0);
+  el.innerHTML = L.riquadri(gruppi, w, h).map((r) => {
     const f = Math.max(17, Math.min(36, Math.sqrt(r.w * r.h) / 6)), prima = L.piuUsate(ms.filter((m) => cat(m.categoria_id)?.gruppo === r.id), dati.categorie.filter((c) => c.gruppo === r.id), '0')[0];
-    return `<button data-a="gruppoHome" data-v="${r.id}" style="left:${r.x}px;top:${r.y}px;width:${r.w + (r.x + r.w >= w - 1 ? 4 : 0)}px;height:${r.h + (r.y + r.h >= h - 1 ? 4 : 0)}px;background:${r.colore}">${r.h > 100 && prima ? icona(prima.icona, 24) : ''}<span><span class="n">${r.nome}</span><span class="num" style="font-size:${f}px">${L.euroTondo(r.centesimi)}</span></span></button>`;
+    return `<button data-a="gruppoHome" data-v="${r.id}" style="left:${r.x}px;top:${r.y}px;width:${r.w + (r.x + r.w >= w - 1 ? 4 : 0)}px;height:${r.h + (r.y + r.h >= h - 1 ? 4 : 0)}px;background:${r.colore}">${r.h > 100 && prima ? icona(prima.icona, 24) : ''}<span><span class="n">${r.nome}</span><span class="num" style="font-size:${f}px">${L.euroTondo(r.centesimi)}</span><span class="pc">${esc(L.percento(r.centesimi, tot))}</span></span></button>`;
   }).join('');
 }
 
@@ -152,6 +190,17 @@ const azioni = {
   altri() { ui.limite += 200; $('#elenco').innerHTML = elenco(); },
   nuova: (v) => vai('modifica', { b: nuovaBozza(v || null), tutte: false, da: ui.vista }),
   apri(v) { const m = dati.movimenti.find((x) => x.id === v); if (m) vai('modifica', { b: { ...m, testo: L.daCentesimi(m.centesimi), fresca: true }, tutte: false, da: ui.vista }); },
+  sistema(v) { const m = dati.movimenti.find((x) => x.id === v); vai('sistema', { b: { ...m }, tutte: false }); },
+  sistemaIn(v) {
+    const { id, nota, da_rimborsare } = ui.b, prima = dati.movimenti.find((x) => x.id === id);
+    const p = salva({ id, nota: nota.trim(), da_rimborsare, categoria_id: v }), altra = dati.movimenti.find(L.daSistemare);
+    if (altra) azioni.sistema(altra.id); else vai('home');
+    avviso(`${L.euro(prima.centesimi)} in ${nomeCat(v)}`); sinc(p);
+  },
+  collega() { vai('collega', { indirizzo: '' }); leggiCollegamenti().then(() => ui.vista === 'collega' && disegna()).catch((e) => { ui.errore = e.message; if (ui.vista === 'collega') disegna(); }); },
+  async creaCollegamento() { await conAttesa(async () => { ui.indirizzo = await creaCollegamento('applepay'); }); },
+  scollega: (v) => conAttesa(() => scollega(v)),
+  async copia() { try { await navigator.clipboard.writeText(ui.indirizzo); avviso('Indirizzo copiato'); } catch { prompt('Copia questo indirizzo', ui.indirizzo); } },
   annulla: () => vai(ui.da || 'home'),
   tipo(v) { ui.b.tipo = v; disegna(); },
   tasto(v) { ui.b.testo = L.premi(ui.b.fresca && v !== '⌫' ? '0' : ui.b.testo, v); ui.b.fresca = false; disegna(); },
@@ -163,13 +212,14 @@ const azioni = {
     const b = ui.b, spesa = b.tipo === 'spesa', centesimi = L.inCentesimi(b.testo);
     if (!centesimi || (spesa && !b.categoria_id)) return;
     const rimb = spesa && b.da_rimborsare;
-    const m = { id: b.id || crypto.randomUUID(), data: b.data, centesimi, tipo: b.tipo, categoria_id: spesa ? b.categoria_id : null, nota: b.nota.trim(), conto: b.conto || null, origine: b.origine || 'manuale', da_rimborsare: rimb, rimborsata_il: rimb ? b.rimborsata_il : null };
+    const m = { id: b.id || crypto.randomUUID(), data: b.data, centesimi, tipo: b.tipo, categoria_id: spesa ? b.categoria_id : null, nota: b.nota.trim(), conto: b.conto || null, origine: b.origine || 'manuale', ...(b.negozio ? { negozio: b.negozio } : {}), da_rimborsare: rimb, rimborsata_il: rimb ? b.rimborsata_il : null };
     const p = salva(m);
     vai(ui.da || 'home');
     avviso(`${L.euro(centesimi)} ${spesa ? 'in ' + nomeCat(m.categoria_id) : 'di entrata'}`, b.id ? null : 'Annulla', () => { sinc(elimina(m.id)); disegna(); });
     sinc(p);
   },
   elimina() { const m = dati.movimenti.find((x) => x.id === ui.b.id); const p = elimina(m.id); vai(ui.da || 'home'); avviso('Movimento eliminato', 'Annulla', () => { sinc(salva(m)); disegna(); }); sinc(p); },
+  eliminaRiga(v) { const m = dati.movimenti.find((x) => x.id === v); const p = elimina(v); disegna(); avviso('Movimento eliminato', 'Annulla', () => { sinc(salva(m)); disegna(); }); sinc(p); },
   rimborsata(v) { const p = salva({ id: v, rimborsata_il: L.oggi() }); disegna(); avviso('Segnata come rimborsata', 'Annulla', () => { sinc(salva({ id: v, rimborsata_il: null })); disegna(); }); sinc(p); },
   categoriaApri: (v) => vai('categoria', { c: { ...(cat(v) || { nome: '', gruppo: 'tempo', icona: 'stella' }) } }),
   gruppoCategoria(v) { ui.c.gruppo = v; disegna(); },
@@ -187,6 +237,11 @@ const azioni = {
   },
 };
 
+async function conAttesa(fai) {
+  Object.assign(ui, { occupato: true, errore: '' }); disegna();
+  try { await fai(); } catch (e) { ui.errore = e.message; }
+  ui.occupato = false; disegna();
+}
 async function registraCategoria(c) {
   ui.occupato = true; disegna();
   try { await salvaCategoria(c); ui.occupato = false; vai('impostazioni'); } catch (e) { ui.occupato = false; ui.errore = e.message; disegna(); }
@@ -203,8 +258,8 @@ document.addEventListener('change', async (e) => {
   if (e.target.dataset.c === 'data' && e.target.value) { ui.b.data = e.target.value; disegna(); }
   if (e.target.id === 'file' && e.target.files.length) {
     const file = [...e.target.files];
-    Object.assign(ui, { occupato: true, errore: '', messaggio: '' }); disegna();
-    try { const r = await importa(await Promise.all(file.map((f) => f.text()))); ui.messaggio = `${r.nuove} movimenti importati.${r.presenti ? ` ${r.presenti} c’erano già.` : ''}`; } catch (x) { ui.errore = x.message; }
+    Object.assign(ui, { occupato: true, errore: '', importato: null, avanza: null }); disegna();
+    try { ui.importato = await importa(await Promise.all(file.map((f) => f.text())), (...a) => { ui.avanza = a; if (ui.vista === 'impostazioni') disegna(); }); } catch (x) { ui.errore = x.message; }
     ui.occupato = false; disegna();
   }
 });
@@ -215,7 +270,7 @@ document.addEventListener('submit', async (e) => {
   await inviaAccesso(e.target, ui, disegna);
   disegna();
 });
-window.addEventListener('popstate', () => { if (!dati.utente) return; if (['modifica', 'categoria'].includes(ui.vista) || ui.vista !== 'home') { ui.vista = ui.vista === 'categoria' ? 'impostazioni' : ui.vista === 'modifica' ? ui.da || 'home' : 'home'; disegna(); } });
+window.addEventListener('popstate', () => { if (!dati.utente) return; if (['modifica', 'categoria'].includes(ui.vista) || ui.vista !== 'home') { ui.vista = ['categoria', 'collega'].includes(ui.vista) ? 'impostazioni' : ui.vista === 'modifica' ? ui.da || 'home' : 'home'; disegna(); } });
 window.addEventListener('resize', () => { if (ui.vista === 'home') disegnaMappa(); });
 window.addEventListener('online', () => dati.utente && sinc());
 document.addEventListener('visibilitychange', () => {

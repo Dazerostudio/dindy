@@ -62,11 +62,25 @@ export function perGruppo(ms, categorie) {
   for (const m of ms) if (conta(m) && g.has(m.categoria_id)) t[g.get(m.categoria_id)] = (t[g.get(m.categoria_id)] || 0) + m.centesimi;
   return GRUPPI.filter((x) => t[x.id]).map((x) => ({ ...x, centesimi: t[x.id] })).sort((a, b) => b.centesimi - a.centesimi);
 }
+export const percento = (parte, tot) => { const p = (parte / tot) * 100; return p > 0 && p < 1 ? '<1%' : `${Math.round(p)}%`; };
 export function piuUsate(ms, categorie, dal) {
   const n = {};
   for (const m of ms) if (m.tipo === 'spesa' && m.data >= dal) n[m.categoria_id] = (n[m.categoria_id] || 0) + 1;
   return categorie.filter((c) => !c.archiviata).sort((a, b) => (n[b.id] || 0) - (n[a.id] || 0) || a.ordine - b.ordine);
 }
+// --- Pagamenti automatici ---
+export const daSistemare = (m) => m.tipo === 'spesa' && !m.categoria_id;
+const COMUNI = new Set(['italia', 'italy', 'spa', 'srl', 'srls', 'snc', 'sas', 'societa', 'bar', 'ristorante', 'negozio', 'store', 'shop', 'services', 'service', 'pagamento']);
+const parole = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter((p) => p.length > 3 && !COMUNI.has(p));
+// Propone la categoria usata piu' spesso per spese che nominano lo stesso negozio.
+export function suggerisci(m, ms, categorie) {
+  const p = new Set(parole(`${m.negozio || ''} ${m.nota}`)), n = {};
+  if (!p.size) return null;
+  for (const x of ms) if (x.id !== m.id && x.tipo === 'spesa' && x.categoria_id && parole(x.nota).some((q) => p.has(q))) n[x.categoria_id] = (n[x.categoria_id] || 0) + 1;
+  return categorie.filter((c) => !c.archiviata && n[c.id]).sort((a, b) => n[b.id] - n[a.id])[0]?.id || null;
+}
+export const ora = (iso) => new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+
 export const cerca = (ms, testo, nomeCat) => {
   const pulisci = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const parole = pulisci(testo).split(/\s+/).filter(Boolean);

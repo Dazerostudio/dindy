@@ -53,3 +53,11 @@ test('file gia\' riordinato: la categoria resta quella scritta', () => {
   const r = L.daMonefy('date,account,categoria,amount,currency,converted amount,currency,description\n01/03/2025,,Lavoro,-150,EUR,-150,EUR,Affitto locale\n');
   assert.equal(r[0].categoria, 'Lavoro');
 });
+
+test('pagamenti: la categoria proposta viene dalle spese simili', () => {
+  const cat = [{ id: 'a' }, { id: 'b' }, { id: 'c', archiviata: true }];
+  const ms = [['Spesa Conad', 'a'], ['conad', 'a'], ['Conad fiori', 'b'], ['Bar Italia', 'b']].map(([nota, categoria_id], i) => ({ id: i, tipo: 'spesa', nota, categoria_id }));
+  assert.equal(L.suggerisci({ id: 9, nota: 'Conad City', negozio: 'CONAD CITY 12' }, ms, cat), 'a');
+  assert.equal(L.suggerisci({ id: 9, nota: 'Apple Italia', negozio: 'APPLE ITALIA' }, ms, cat), null);
+  assert.equal(L.suggerisci({ id: 9, nota: '' }, ms, cat), null);
+});

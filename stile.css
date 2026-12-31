@@ -39,11 +39,20 @@ label.etichetta{display:flex;flex-direction:column;gap:6px;font-weight:600;font-
 .scelta button[aria-pressed=true]{background:var(--ink);color:#fff}
 .striscia{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;padding:8px 14px;border-radius:14px;border:2px solid #C3ACFF;text-align:left;width:100%}
 .striscia b{font-weight:600;font-size:15px;display:block}
+ol.passi{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:10px}
+.striscia.forte{border-color:var(--ink);background:#FFF3D6}
+.esito{border-radius:18px;background:var(--fondo);padding:16px;display:flex;flex-direction:column;gap:8px}
+.esito.fatto{background:#DDF3E6}
+.esito progress{width:100%;height:10px;accent-color:var(--blu)}
+.proposta{display:flex;align-items:center;gap:14px;min-height:76px;padding:10px 18px;border-radius:18px;text-align:left}
+.proposta b{display:block;font:600 23px/1.2 Bricolage,sans-serif}
+.proposta span span{font-size:14px}
 .mappa{flex:1;min-height:250px;position:relative;border-radius:20px;overflow:hidden}
 .mappa button{position:absolute;padding:11px 12px;text-align:left;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;border:2px solid #fff;border-width:0 4px 4px 0}
 .mappa button>span:last-child{margin-top:auto}
 .mappa .n{display:block;font-size:15px;line-height:1.2;font-weight:600}
-.mappa .num{display:block;font-weight:600;letter-spacing:-.02em;line-height:1.15}
+.mappa .pc{display:inline-block;font-size:15px;font-weight:600;line-height:1.2}
+.mappa .num{display:inline-block;margin-right:7px;font-weight:600;letter-spacing:-.02em;line-height:1.15}
 .vuoto{flex:1;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:12px;min-height:220px}
 .fascia{background:var(--blu);border-radius:26px 26px 0 0;padding:14px 16px calc(env(safe-area-inset-bottom) + 18px);display:flex;flex-direction:column;gap:8px;position:sticky;bottom:0}
 .grande{min-height:68px;border-radius:18px;background:#fff;color:var(--ink);font:600 25px Bricolage,sans-serif;letter-spacing:-.015em;display:flex;align-items:center;justify-content:center;gap:10px}
@@ -64,6 +73,10 @@ label.etichetta{display:flex;flex-direction:column;gap:6px;font-weight:600;font-
 .voce .t{flex:1;min-width:0}
 .voce .t b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .voce .num{font-size:18px;font-weight:600;white-space:nowrap}
+.scorri{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
+.scorri::-webkit-scrollbar{display:none}
+.scorri>.voce{flex:0 0 100%;min-width:0;scroll-snap-align:start}
+.scorri>.via{flex:0 0 96px;margin:4px 0 4px 10px;border-radius:14px;background:#B3261E;color:#fff;font-weight:600;font-size:15px;scroll-snap-align:end}
 .gruppo{border-radius:18px;padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px}
 .gruppo h2{font:600 16px Instrument,sans-serif;letter-spacing:0}
 .gruppo .pasticca{background:#fff;font-size:14px;padding:0 12px}

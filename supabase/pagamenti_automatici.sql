@@ -1,0 +1,5 @@
+-- Copia di riferimento (passo 2): pagamenti in arrivo da Apple Pay e PayPal.
+-- movimenti: colonna negozio; origine anche 'applepay' e 'paypal'; senza categoria solo per questi due (sono "da sistemare").
+-- collegamenti: un codice revocabile per telefono; si conserva solo l'impronta SHA-256. Regole per riga: ognuno vede i propri.
+-- negozi: nome e categoria imparati per ogni negozio, aggiornati dal trigger impara_negozio quando si sceglie la categoria.
+-- registra_pagamento(...): chiamabile solo da service_role, cioe' dalla funzione "pagamento".
