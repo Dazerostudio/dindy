@@ -1,6 +1,8 @@
 import * as L from './logica.js';
 import { icona, SCEGLIBILI } from './icone.js';
 import { sb, dati, apri, chiudi, sincronizza, salva, elimina, salvaCategoria, importa, leggiCollegamenti, creaCollegamento, scollega } from './dati.js';
+import { daRicordare } from './analisi.js';
+import { vistaReport, vistaRisparmio, azioniReport } from './report.js';
 import { vistaAccesso, inviaAccesso } from './accesso.js';
 
 const $ = (s) => document.querySelector(s);
@@ -35,7 +37,9 @@ function avviso(testo, azione, fai) {
 }
 
 function vai(vista, extra = {}) {
-  Object.assign(ui, { errore: '', messaggio: '', importato: null, menuGrafico: false, menuPeriodo: false }, extra, { vista });
+  // Tornando al report, la Home ritrova il periodo che aveva.
+  if (ui.ritorno && ui.periodoHome && !extra.b) { ui.periodo = ui.periodoHome; ui.periodoHome = null; }
+  Object.assign(ui, { errore: '', messaggio: '', importato: null, menuGrafico: false, menuPeriodo: false, ritorno: null }, extra, { vista });
   history.pushState({ vista }, '');
   disegna(); window.scrollTo(0, 0);
 }
@@ -50,13 +54,13 @@ const viste = {
     const rapide = L.piuUsate(dati.movimenti, dati.categorie, L.piuGiorni(L.oggi(), -90)).slice(0, 4);
     return `<div class="pagina" style="padding-bottom:12px;gap:12px">
       <div class="testa">${scegliPeriodo()}
-        <div style="display:flex;align-items:center;gap:6px;margin-right:-10px"><button class="link" data-a="movimenti">Movimenti</button><button class="icona" data-a="vai" data-v="impostazioni" aria-label="Impostazioni">${icona('opzioni', 22)}</button></div></div>
+        <div style="display:flex;align-items:center;gap:6px;margin-right:-10px"><button class="link" data-a="movimenti">Movimenti</button><button class="icona" data-a="vai" data-v="menu" aria-label="Menu">${icona('menu', 24)}</button></div></div>
       ${pannelloPeriodo()}
       <div class="capo"><h1 class="totale">${L.euro(L.totale(mese))}</h1><button class="icona cambia" data-a="menuGrafico" aria-label="Cambia grafico" aria-expanded="${!!ui.menuGrafico}">${icona(grafico, 24)}</button></div>
       <div style="margin-top:-10px"><p class="muto">${totPrima ? `${L.nomePeriodo(prima)}${p.tipo === 'mese' ? ' si era chiuso a' : ':'} ${L.euro(totPrima)}` : quante === 1 ? '1 spesa' : `${quante.toLocaleString('it-IT', { useGrouping: 'always' })} spese`}${ui.attesa ? '. In attesa di rete' : ''}</p></div>
       ${ui.menuGrafico ? `<div class="terzi" role="group" aria-label="Tipo di grafico">${VISTE.map(([v, t]) => `<button class="pasticca" data-a="scegliGrafico" data-v="${v}" aria-pressed="${grafico === v}">${icona(v, 20)}${t}</button>`).join('')}</div>` : ''}
-      ${strisciaSistemare()}${strisciaRimborsi()}
-      ${L.perGruppo(mese, dati.categorie).length ? '<div class="mappa" id="mappa"></div>' : dati.pronti ? `<div class="vuoto"><h2>${L.totale(mese) ? 'Scegli dove metterle' : dati.movimenti.length ? 'Nessuna spesa in questo periodo' : 'Qui vedrai dove vanno i soldi'}</h2><p class="muto">${L.totale(mese) ? 'Le spese arrivate da sole aspettano una categoria.' : dati.movimenti.length ? 'Tocca Aggiungi spesa per segnare la prima.' : 'Aggiungi una spesa oppure importa lo storico da Monefy.'}</p>${dati.movimenti.length ? '' : '<button class="secondario" data-a="vai" data-v="impostazioni">Importa lo storico</button>'}</div>` : '<div class="vuoto"><p class="muto">Carico le tue spese…</p></div>'}
+      ${strisciaSistemare()}${strisciaManca()}${strisciaRimborsi()}
+      ${L.perGruppo(mese, dati.categorie).length ? '<div class="mappa" id="mappa"></div>' : dati.pronti ? `<div class="vuoto"><h2>${L.totale(mese) ? 'Scegli dove metterle' : dati.movimenti.length ? 'Nessuna spesa in questo periodo' : 'Qui vedrai dove vanno i soldi'}</h2><p class="muto">${L.totale(mese) ? 'Le spese arrivate da sole aspettano una categoria.' : dati.movimenti.length ? 'Tocca Aggiungi spesa per segnare la prima.' : 'Aggiungi una spesa oppure importa lo storico da Monefy.'}</p>${dati.movimenti.length ? '' : '<button class="secondario" data-a="vai" data-v="dati">Importa lo storico</button>'}</div>` : '<div class="vuoto"><p class="muto">Carico le tue spese…</p></div>'}
     </div>
     <div class="fascia"><button class="grande" data-a="nuova">${icona('piu', 28)}Aggiungi spesa</button><div class="griglia">${rapide.map((c) => cella(c, false, 'nuova')).join('')}</div></div>`;
   },
@@ -80,7 +84,7 @@ const viste = {
   },
 
   movimenti() {
-    return `<div class="pagina">${testa('home', 'Home', scegliPeriodo())}${pannelloPeriodo()}<h1>Movimenti</h1>
+    return `<div class="pagina">${testa(ui.ritorno || 'home', ui.ritorno ? 'Report' : 'Home', scegliPeriodo())}${pannelloPeriodo()}<h1>Movimenti</h1>
       <input class="campo" type="search" data-c="cerca" aria-label="Cerca nei movimenti" placeholder="Cerca negozio, nota o importo" value="${esc(ui.cerca)}">
       <div class="fila">${[[null, 'Tutti'], ...L.GRUPPI.map((g) => [g.id, g.nome])].map(([v, t]) => `<button class="pasticca" data-a="filtro" data-v="${v || ''}" aria-pressed="${ui.gruppo === v}">${t}</button>`).join('')}</div>
       ${dettaglioGruppo()}${ui.gruppo ? '' : strisciaRimborsi()}<div class="elenco" id="elenco" style="flex:1">${elenco()}</div><button class="primario" data-a="nuova">${icona('piu', 22)}Aggiungi spesa</button></div>`;
@@ -102,7 +106,7 @@ const viste = {
   collega() {
     const l = dati.collegamenti;
     const tasto = (a, t, v = '') => `<button class="primario" data-a="${a}" data-v="${v}" ${ui.occupato ? 'disabled' : ''}>${ui.occupato ? 'Un attimo…' : t}</button>`;
-    return `<div class="pagina">${testa('impostazioni', 'Impostazioni')}<h1>Pagamenti automatici</h1>
+    return `<div class="pagina">${testa('menu', 'Menu')}<h1>Pagamenti automatici</h1>
       ${ui.script ? `<div class="esito"><h2>PayPal è pronto da collegare</h2><p>I due testi qui sotto vanno incollati una volta sola in Google, meglio da computer. Il primo contiene la tua chiave: non mandarlo a nessuno.</p>${tasto('copiaTesto', '1. Copia lo script', 'script')}<button class="secondario" style="background:#fff" data-a="copiaTesto" data-v="permessi">2. Copia i permessi</button></div>
       <h2>Come si fa</h2><ol class="passi"><li>Apri <b>script.google.com</b> con la Gmail dove arrivano le ricevute PayPal e tocca <b>Nuovo progetto</b>.</li><li>Cancella quello che c’è in <b>Codice.gs</b> e incolla lo <b>script</b>.</li><li>Apri <b>Impostazioni progetto</b> (l’ingranaggio) e spunta <b>Mostra il file manifest appsscript.json</b>.</li><li>Torna all’editor, apri <b>appsscript.json</b>, cancella tutto e incolla i <b>permessi</b>. Salva.</li><li>Torna su Codice.gs, scegli la funzione <b>avvia</b> in alto e tocca <b>Esegui</b>.</li><li>Autorizza con il tuo account. Google avvisa che l’app non è verificata, perché l’hai creata tu: scegli <b>Avanzate</b>, poi <b>Vai al progetto</b>. Il permesso è di sola lettura.</li><li>In basso deve comparire <b>Dindy e PayPal sono collegati</b>.</li></ol>`
     : ui.indirizzo ? `<div class="esito"><h2>Indirizzo pronto</h2><p>Copialo e incollalo nell’automazione. Lo vedi solo adesso: è come una chiave, non mandarlo a nessuno.</p>${tasto('copiaTesto', 'Copia indirizzo', 'indirizzo')}</div>
@@ -120,13 +124,24 @@ const viste = {
       ${fatte.length ? `<div><h2>Già rimborsate</h2>${fatte.map((m) => voce(m, `Rimborsata: ${L.nomeGiorno(m.rimborsata_il).toLowerCase()}`)).join('')}</div>` : ''}</div>`;
   },
 
-  impostazioni() {
-    return `<div class="pagina">${testa('home', 'Home')}<h1>Impostazioni</h1>
-      <button class="striscia" data-a="collega"><span><b>Pagamenti automatici</b><span class="piccolo">Apple Pay e PayPal si segnano da soli</span></span><span class="link">Apri</span></button>
+  menu() {
+    const n = ricordi().length, righe = [['report', 'Report', 'Cosa è salito e cosa è sceso'], ['risparmio', 'Risparmio', n ? (n === 1 ? 'Forse manca una spesa' : `Forse mancano ${n} spese`) : 'Quanto puoi tagliare in un anno'], ['portafogli', 'Portafogli', 'Le tue categorie'], ['collega', 'Pagamenti automatici', 'Apple Pay e PayPal', 'telefono'], ['dati', 'Dati e account', 'Esporta, importa, esci']];
+    return `<div class="pagina">${testa('home', 'Home')}<h1>Dindy</h1><nav class="menu">${righe.map(([v, t, d, i]) => `<button data-a="${v === 'collega' ? 'collega' : 'vai'}" data-v="${v}">${icona(i || v, 26)}<span><b>${t}</b><span class="piccolo">${d}</span></span>${icona('avanti', 18)}</button>`).join('')}</nav></div>`;
+  },
+
+  report: () => vistaReport(ui, testa),
+  risparmio: () => vistaRisparmio(ui, testa, ricordi()),
+
+  portafogli() {
+    return `<div class="pagina">${testa('menu', 'Menu')}<h1>Portafogli</h1>
       <h2 style="margin-top:8px">Categorie</h2>${L.GRUPPI.map((g) => { const l = dati.categorie.filter((c) => c.gruppo === g.id && !c.archiviata); return `<div class="gruppo" style="background:${g.colore}"><h2>${g.nome}</h2><div class="fila">${l.map((c) => `<button class="pasticca" data-a="categoriaApri" data-v="${c.id}">${icona(c.icona, 20)}${esc(c.nome)}</button>`).join('')}</div></div>`; }).join('')}
       ${dati.categorie.some((c) => c.archiviata) ? `<div class="gruppo" style="background:var(--fondo)"><h2>Archiviate</h2><div class="fila">${dati.categorie.filter((c) => c.archiviata).map((c) => `<button class="pasticca" data-a="categoriaApri" data-v="${c.id}">${icona(c.icona, 20)}${esc(c.nome)}</button>`).join('')}</div></div>` : ''}
-      <button class="primario" data-a="categoriaApri">Nuova categoria</button>
-      <h2 style="margin-top:14px">I tuoi dati</h2><p class="muto">${dati.movimenti.length ? `${dati.movimenti.length.toLocaleString('it-IT', { useGrouping: 'always' })} movimenti salvati.` : 'Nessun movimento salvato.'} L’esportazione è la tua copia di sicurezza: falla ogni tanto.</p>
+      <button class="primario" data-a="categoriaApri">Nuova categoria</button></div>`;
+  },
+
+  dati() {
+    return `<div class="pagina">${testa('menu', 'Menu')}<h1>Dati e account</h1>
+      <p class="muto">${dati.movimenti.length ? `${dati.movimenti.length.toLocaleString('it-IT', { useGrouping: 'always' })} movimenti salvati.` : 'Nessun movimento salvato.'} L’esportazione è la tua copia di sicurezza: falla ogni tanto.</p>
       <button class="secondario" data-a="esporta" ${dati.movimenti.length ? '' : 'disabled'}>Esporta tutto</button>
       ${statoImport()}
       <button class="secondario" data-a="scegliFile" ${ui.occupato ? 'disabled' : ''}>${ui.occupato ? 'Importazione in corso' : storico().length ? 'Importa un altro file' : 'Importa lo storico'}</button><input id="file" type="file" accept=".csv,text/csv,text/plain" multiple hidden>
@@ -136,7 +151,7 @@ const viste = {
 
   categoria() {
     const c = ui.c;
-    return `<div class="pagina">${testa('impostazioni', 'Impostazioni')}<h1>${c.id ? 'Modifica categoria' : 'Nuova categoria'}</h1><form class="modulo" data-f="categoria">
+    return `<div class="pagina">${testa('portafogli', 'Portafogli')}<h1>${c.id ? 'Modifica categoria' : 'Nuova categoria'}</h1><form class="modulo" data-f="categoria">
       <label class="etichetta">Nome<input class="campo" name="nome" data-c="nomeCategoria" maxlength="40" required autocomplete="off" value="${esc(c.nome)}"></label>
       <div class="etichetta">Gruppo<div class="fila">${L.GRUPPI.map((g) => `<button type="button" class="pasticca" data-a="gruppoCategoria" data-v="${g.id}" aria-pressed="${c.gruppo === g.id}">${g.nome}</button>`).join('')}</div></div>
       <div class="etichetta">Icona<div class="griglia">${[...new Set([c.icona, ...SCEGLIBILI])].map((n) => `<button type="button" class="cella" style="background:${colore(c.gruppo)}" data-a="iconaCategoria" data-v="${n}" aria-label="Icona ${n}" aria-pressed="${c.icona === n}">${icona(n, 26)}</button>`).join('')}</div></div>
@@ -175,6 +190,14 @@ function statoImport() {
 }
 // La riga scorre verso sinistra e scopre Elimina: e' uno scorrimento nativo, senza gesti inventati.
 const scorri = (m) => `<div class="scorri">${voce(m)}<button class="via" data-a="eliminaRiga" data-v="${m.id}" aria-label="Elimina ${esc(titolo(m))}">Elimina</button></div>`;
+// Promemoria messi da parte: valgono per questo telefono e per quel mese.
+let messiViaLetti = [];
+try { messiViaLetti = JSON.parse(localStorage.getItem('dindy-promemoria')) || []; } catch { /* si riparte da zero */ }
+const ricordi = () => daRicordare(dati.movimenti, dati.categorie, L.oggi()).filter((r) => !messiViaLetti.includes(r.chiave));
+function strisciaManca() {
+  const l = ricordi();
+  return l.length ? `<button class="striscia" data-a="vai" data-v="risparmio"><span><b>Manca ${esc(l[0].nome)}?</b><span class="piccolo">${l.length > 1 ? `E ${l.length === 2 ? 'un’altra spesa' : `altre ${l.length - 1} spese`} che di solito segni` : `Di solito la segni entro il ${l[0].giorno} del mese`}</span></span><span class="link">Guarda</span></button>` : '';
+}
 function strisciaSistemare() {
   const l = dati.movimenti.filter(L.daSistemare);
   return l.length ? `<button class="striscia forte" data-a="sistema" data-v="${l[0].id}"><span><b>${l.length === 1 ? '1 spesa da sistemare' : l.length + ' spese da sistemare'}</b><span class="piccolo">${esc(l[0].nota || 'Pagamento')}, ${L.euro(l[0].centesimi)}</span></span><span class="link">Sistema</span></button>` : '';
@@ -228,7 +251,7 @@ async function sinc(p = sincronizza()) {
   ui.attesa = !!e.inAttesa;
   if (e.errore) { avviso(e.errore); return sinc(); }
   // Non si ridisegna sotto le dita di chi sta scrivendo.
-  if (['home', 'rimborsi'].includes(ui.vista)) disegna();
+  if (['home', 'rimborsi', 'report', 'menu'].includes(ui.vista)) disegna();
   else if (ui.vista === 'movimenti') $('#elenco').innerHTML = elenco();
 }
 
@@ -273,6 +296,13 @@ const azioni = {
     const t = v === 'descrizione' ? DESCRIZIONE : ui[v];
     try { await navigator.clipboard.writeText(t); avviso({ script: 'Script copiato', permessi: 'Permessi copiati', indirizzo: 'Indirizzo copiato', descrizione: 'Descrizione copiata' }[v]); } catch { avviso('Copia non riuscita. Riprova.'); }
   },
+  ...azioniReport(ui, () => disegna()),
+  segnaMancante(v) {
+    const r = ricordi().find((x) => x.chiave === v), [a, m] = r.mese.split('-').map(Number), fine = new Date(Date.UTC(a, m, 0)).getUTCDate(), giorno = `${r.mese}-${String(Math.min(r.giorno, fine)).padStart(2, '0')}`;
+    vai('modifica', { b: { ...nuovaBozza(r.categoria_id), testo: L.daCentesimi(r.ultima.centesimi), nota: r.ultima.nota, conto: r.ultima.conto || 'carta', data: giorno }, tutte: false, da: 'risparmio' });
+  },
+  nonQuesta(v) { messiViaLetti = [...messiViaLetti, v].slice(-60); try { localStorage.setItem('dindy-promemoria', JSON.stringify(messiViaLetti)); } catch { /* vale fino alla chiusura */ } disegna(); },
+  apriCategoria(v) { const c = cat(v); ui.periodoHome = ui.periodo; vai('movimenti', { gruppo: c.gruppo, categoria: v, cerca: '', limite: 80, periodo: ui.rep.p, ritorno: 'report' }); },
   annulla: () => vai(ui.da || 'home'),
   tipo(v) { ui.b.tipo = v; disegna(); },
   tasto(v) { ui.b.testo = L.premi(ui.b.fresca && v !== '⌫' ? '0' : ui.b.testo, v); ui.b.fresca = false; disegna(); },
@@ -316,7 +346,7 @@ async function conAttesa(fai) {
 }
 async function registraCategoria(c) {
   ui.occupato = true; disegna();
-  try { await salvaCategoria(c); ui.occupato = false; vai('impostazioni'); } catch (e) { ui.occupato = false; ui.errore = e.message; disegna(); }
+  try { await salvaCategoria(c); ui.occupato = false; vai('portafogli'); } catch (e) { ui.occupato = false; ui.errore = e.message; disegna(); }
 }
 
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) azioni[b.dataset.a](b.dataset.v); });
@@ -332,7 +362,7 @@ document.addEventListener('change', async (e) => {
   if (e.target.id === 'file' && e.target.files.length) {
     const file = [...e.target.files];
     Object.assign(ui, { occupato: true, errore: '', importato: null, avanza: null }); disegna();
-    try { ui.importato = await importa(await Promise.all(file.map((f) => f.text())), (...a) => { ui.avanza = a; if (ui.vista === 'impostazioni') disegna(); }); } catch (x) { ui.errore = x.message; }
+    try { ui.importato = await importa(await Promise.all(file.map((f) => f.text())), (...a) => { ui.avanza = a; if (ui.vista === 'dati') disegna(); }); } catch (x) { ui.errore = x.message; }
     ui.occupato = false; disegna();
   }
 });
@@ -343,7 +373,8 @@ document.addEventListener('submit', async (e) => {
   await inviaAccesso(e.target, ui, disegna);
   disegna();
 });
-window.addEventListener('popstate', () => { if (!dati.utente) return; if (['modifica', 'categoria'].includes(ui.vista) || ui.vista !== 'home') { ui.vista = ['categoria', 'collega'].includes(ui.vista) ? 'impostazioni' : ui.vista === 'modifica' ? ui.da || 'home' : 'home'; disegna(); } });
+const INDIETRO = { categoria: 'portafogli', collega: 'menu', report: 'menu', risparmio: 'menu', portafogli: 'menu', dati: 'menu' };
+window.addEventListener('popstate', () => { if (!dati.utente || ui.vista === 'home') return; ui.vista = INDIETRO[ui.vista] || (ui.vista === 'modifica' && ui.da) || 'home'; disegna(); });
 window.addEventListener('resize', () => { if (ui.vista === 'home') disegnaMappa(); });
 window.addEventListener('online', () => dati.utente && sinc());
 document.addEventListener('visibilitychange', () => {
