@@ -24,5 +24,5 @@ export function leggiPagamento(corpo, adesso = new Date()) {
   const straniera = !!importo?.valuta;
   let nome = nomeLeggibile(negozio);
   if (straniera) nome = `${nome || 'Pagamento'}, da convertire: era in ${importo.valuta}`;
-  return { centesimi: importo?.centesimi ?? null, storno: !!importo?.negativo, negozio, nome, straniera, data: buona ? c.data : oggi(adesso), chiave: c.id ? String(c.id).slice(0, 200) : null };
+  return { centesimi: importo?.centesimi ?? null, storno: !!importo?.negativo, negozio, nome, straniera, controlla: straniera || c.controlla === true, data: buona ? c.data : oggi(adesso), chiave: c.id ? String(c.id).slice(0, 200) : null };
 }

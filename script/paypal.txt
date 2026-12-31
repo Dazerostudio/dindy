@@ -1,0 +1,58 @@
+// Dindy: segna da solo i pagamenti PayPal leggendo le ricevute in Gmail (sola lettura).
+// Questo testo contiene il tuo indirizzo personale: non condividerlo.
+const INDIRIZZO = '__INDIRIZZO__';
+
+// Da eseguire una volta sola: prova il collegamento e fa partire il controllo ogni 10 minuti.
+function avvia() {
+  const prova = manda({});
+  if (prova.codice !== 200) throw new Error(prova.testo);
+  ScriptApp.getProjectTriggers().forEach((t) => ScriptApp.deleteTrigger(t));
+  const vecchie = ricevute();
+  // Si parte da adesso: le ricevute gia' arrivate non vengono aggiunte.
+  ricorda(vecchie.map((id) => ({ id })));
+  ScriptApp.newTrigger('controlla').timeBased().everyMinutes(10).create();
+  const lette = vecchie.map((id) => leggi(Gmail.Users.Messages.get('me', id, { format: 'minimal' }))).filter(Boolean);
+  Logger.log('Dindy e PayPal sono collegati. Dai prossimi pagamenti faccio da solo.');
+  Logger.log('Prova di lettura sugli ultimi 7 giorni (niente e\' stato aggiunto): ' + (lette.map((p) => p.importo + ' a ' + p.negozio).join('; ') || 'nessuna ricevuta'));
+}
+
+function controlla() {
+  const fatte = memoria(), note = new Set(fatte.map((f) => f.id));
+  for (const id of ricevute().reverse()) {
+    if (note.has(id)) continue;
+    const p = leggi(Gmail.Users.Messages.get('me', id, { format: 'minimal' }));
+    if (p) {
+      // Alcuni negozi mandano prima l'autorizzazione e poi la conferma dello stesso importo.
+      const firma = p.negozio.toLowerCase().slice(0, 12) + '|' + p.importo.replace(/[^\d,.]/g, '');
+      const doppia = p.conferma && fatte.some((f) => f.firma === firma && p.quando - f.quando < 10 * 86400000);
+      if (!doppia) {
+        const r = manda({ importo: p.importo, negozio: p.negozio, data: p.data, id, controlla: p.persona });
+        if (r.codice !== 200) throw new Error(r.testo);
+      }
+      fatte.push({ id, firma: p.autorizzata ? firma : undefined, quando: p.quando });
+    } else fatte.push({ id });
+    ricorda(fatte);
+  }
+}
+
+function ricevute() {
+  return (Gmail.Users.Messages.list('me', { q: 'from:(assistenza@paypal.it OR service@paypal.it) newer_than:7d', maxResults: 100 }).messages || []).map((m) => m.id);
+}
+
+function leggi(m) {
+  const t = String(m.snippet || '').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&euro;/g, '€').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
+  const r = /Hai (pagato|inviato|contribuito|autorizzato)( un pagamento di)? ([^\s\d]{0,3} ?\d[\d.,]* ?[^\sA-Za-z\d]{0,3} ?[A-Z]{3}) a (.+?)(?: Commerciante\b| Dettagli\b| \(| il giorno\b|$)/.exec(t);
+  if (!r) return null;
+  const quando = Number(m.internalDate);
+  return {
+    importo: r[3].trim(), negozio: r[4].replace(/[.\s]+$/, ''), quando, data: Utilities.formatDate(new Date(quando), 'Europe/Rome', 'yyyy-MM-dd'),
+    persona: r[1] === 'contribuito' || (r[1] === 'inviato' && !r[2]), autorizzata: r[1] === 'autorizzato', conferma: r[1] === 'inviato' && !!r[2],
+  };
+}
+
+function manda(dati) {
+  const r = UrlFetchApp.fetch(INDIRIZZO, { method: 'post', contentType: 'application/json', payload: JSON.stringify(dati), muteHttpExceptions: true });
+  return { codice: r.getResponseCode(), testo: r.getContentText() };
+}
+const memoria = () => JSON.parse(PropertiesService.getScriptProperties().getProperty('fatte') || '[]');
+const ricorda = (l) => PropertiesService.getScriptProperties().setProperty('fatte', JSON.stringify(l.slice(-110)));

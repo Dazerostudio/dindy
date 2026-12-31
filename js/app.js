@@ -10,6 +10,7 @@ const cat = (id) => dati.categorie.find((c) => c.id === id);
 const nomeCat = (id) => cat(id)?.nome || '';
 const ui = { vista: 'accesso', modo: 'entra', mese: L.oggi().slice(0, 7), gruppo: null, cerca: '', limite: 80, b: null, tutte: false, errore: '', occupato: false, attesa: false, c: null, messaggio: '' };
 
+const DESCRIZIONE = 'Quando pago con Apple Pay con una qualsiasi delle mie carte, esegui subito senza chiedere conferma. Usa "Ottieni contenuti di URL" su https://example.com con metodo POST e corpo della richiesta JSON con due campi di testo: "importo" uguale all’importo della transazione e "negozio" uguale all’esercente della transazione. Poi mostra una notifica con il contenuto ottenuto dall’URL.';
 const VISTE = [['blocchi', 'Blocchi'], ['barre', 'Barre'], ['ciambella', 'Ciambella']];
 // La scelta vale per questo telefono; se la memoria non c'e' si parte dai blocchi.
 let grafico = 'blocchi';
@@ -101,9 +102,14 @@ const viste = {
 
   collega() {
     const l = dati.collegamenti;
-    return `<div class="pagina">${testa('impostazioni', 'Impostazioni')}<h1>Apple Pay</h1><p>Ogni pagamento con Apple Pay arriva qui da solo, con importo e negozio.</p>
-      ${ui.indirizzo ? `<div class="esito"><h2>Indirizzo pronto</h2><p>Copialo e incollalo nell’automazione. Lo vedi solo adesso: è come una chiave, non mandarlo a nessuno.</p><button class="primario" data-a="copia">Copia indirizzo</button></div>
-      <h2>Crea l’automazione</h2><ol class="passi"><li>Apri <b>Comandi Rapidi</b>, scheda <b>Automazione</b>, tocca <b>+</b> e scegli <b>Transazione</b> (o Wallet).</li><li>Lascia selezionate le tue carte, scegli <b>Esegui immediatamente</b> e vai avanti con una nuova automazione vuota.</li><li>Aggiungi l’azione <b>Ottieni contenuti di URL</b> e incolla l’indirizzo.</li><li>Apri i dettagli dell’azione: metodo <b>POST</b>, corpo della richiesta <b>JSON</b>.</li><li>Aggiungi un campo di testo <b>importo</b>: come valore scegli <b>Input comando rapido</b>, toccalo e scegli <b>Importo</b>.</li><li>Aggiungi un campo di testo <b>negozio</b>: stesso valore, ma scegli <b>Esercente</b>.</li><li>Aggiungi l’azione <b>Mostra notifica</b> con <b>Contenuti dell’URL</b>, poi salva.</li></ol>` : `<button class="primario" data-a="creaCollegamento" ${ui.occupato ? 'disabled' : ''}>${ui.occupato ? 'Un attimo…' : 'Crea un collegamento'}</button>`}
+    const tasto = (a, t, v = '') => `<button class="primario" data-a="${a}" data-v="${v}" ${ui.occupato ? 'disabled' : ''}>${ui.occupato ? 'Un attimo…' : t}</button>`;
+    return `<div class="pagina">${testa('impostazioni', 'Impostazioni')}<h1>Pagamenti automatici</h1>
+      ${ui.script ? `<div class="esito"><h2>PayPal è pronto da collegare</h2><p>I due testi qui sotto vanno incollati una volta sola in Google, meglio da computer. Il primo contiene la tua chiave: non mandarlo a nessuno.</p>${tasto('copiaTesto', '1. Copia lo script', 'script')}<button class="secondario" style="background:#fff" data-a="copiaTesto" data-v="permessi">2. Copia i permessi</button></div>
+      <h2>Come si fa</h2><ol class="passi"><li>Apri <b>script.google.com</b> con la Gmail dove arrivano le ricevute PayPal e tocca <b>Nuovo progetto</b>.</li><li>Cancella quello che c’è in <b>Codice.gs</b> e incolla lo <b>script</b>.</li><li>Apri <b>Impostazioni progetto</b> (l’ingranaggio) e spunta <b>Mostra il file manifest appsscript.json</b>.</li><li>Torna all’editor, apri <b>appsscript.json</b>, cancella tutto e incolla i <b>permessi</b>. Salva.</li><li>Torna su Codice.gs, scegli la funzione <b>avvia</b> in alto e tocca <b>Esegui</b>.</li><li>Autorizza con il tuo account. Google avvisa che l’app non è verificata, perché l’hai creata tu: scegli <b>Avanzate</b>, poi <b>Vai al progetto</b>. Il permesso è di sola lettura.</li><li>In basso deve comparire <b>Dindy e PayPal sono collegati</b>.</li></ol>`
+    : ui.indirizzo ? `<div class="esito"><h2>Indirizzo pronto</h2><p>Copialo e incollalo nell’automazione. Lo vedi solo adesso: è come una chiave, non mandarlo a nessuno.</p>${tasto('copiaTesto', 'Copia indirizzo', 'indirizzo')}</div>
+      <h2>Crea l’automazione</h2><ol class="passi"><li>Copia la <b>descrizione</b> qui sotto, apri <b>Comandi Rapidi</b>, crea un nuovo comando e incollala dove dice “Descrivi un comando rapido”.<button class="secondario" style="margin-top:8px" data-a="copiaTesto" data-v="descrizione">Copia descrizione</button></li><li>Tocca <b>Modifica</b> e controlla che ci siano <b>Qualsiasi carta</b>, <b>POST</b>, <b>JSON</b> e i campi <b>importo</b> e <b>negozio</b>.</li><li>Torna qui, tocca <b>Copia indirizzo</b> e incollalo al posto di <b>https://example.com</b>.</li><li>Tocca <b>▶</b> e consenti la connessione. La notifica “arrivato senza importo” vuol dire che funziona.</li></ol>`
+    : `<div class="esito"><h2>Apple Pay</h2><p>Ogni pagamento arriva da solo, con importo e negozio. Va collegato su ogni telefono con cui paghi.</p>${tasto('creaCollegamento', 'Collega questo telefono', 'applepay')}</div>
+      <div class="esito"><h2>PayPal</h2><p>Dindy legge le ricevute nella tua Gmail, anche quelle degli abbonamenti. Si collega una volta per tutti i telefoni.</p>${l?.some((c) => c.tipo === 'paypal') ? '<p><b>Già collegato.</b> Per rifarlo, prima rimuovilo qui sotto.</p>' : tasto('creaCollegamento', 'Collega PayPal', 'paypal')}</div>`}
       ${ui.errore ? `<p class="errore" role="alert">${esc(ui.errore)}</p>` : ''}
       ${l?.length ? `<h2>Collegamenti attivi</h2><div>${l.map((c) => `<div class="voce"><span class="t"><b>${c.tipo === 'paypal' ? 'PayPal' : 'Apple Pay'}</b><span class="piccolo">${c.ultimo_uso ? `Ultimo pagamento: ${L.nomeGiorno(L.oggi(new Date(c.ultimo_uso))).toLowerCase()} alle ${L.ora(c.ultimo_uso)}` : 'Nessun pagamento ancora'}</span></span><button class="pasticca" data-a="scollega" data-v="${c.id}">Rimuovi</button></div>`).join('')}</div>` : ''}</div>`;
   },
@@ -117,7 +123,7 @@ const viste = {
 
   impostazioni() {
     return `<div class="pagina">${testa('home', 'Home')}<h1>Impostazioni</h1>
-      <button class="striscia" data-a="collega"><span><b>Pagamenti automatici</b><span class="piccolo">Le spese con Apple Pay si segnano da sole</span></span><span class="link">Apri</span></button>
+      <button class="striscia" data-a="collega"><span><b>Pagamenti automatici</b><span class="piccolo">Apple Pay e PayPal si segnano da soli</span></span><span class="link">Apri</span></button>
       <h2 style="margin-top:8px">Categorie</h2>${L.GRUPPI.map((g) => { const l = dati.categorie.filter((c) => c.gruppo === g.id && !c.archiviata); return `<div class="gruppo" style="background:${g.colore}"><h2>${g.nome}</h2><div class="fila">${l.map((c) => `<button class="pasticca" data-a="categoriaApri" data-v="${c.id}">${icona(c.icona, 20)}${esc(c.nome)}</button>`).join('')}</div></div>`; }).join('')}
       ${dati.categorie.some((c) => c.archiviata) ? `<div class="gruppo" style="background:var(--fondo)"><h2>Archiviate</h2><div class="fila">${dati.categorie.filter((c) => c.archiviata).map((c) => `<button class="pasticca" data-a="categoriaApri" data-v="${c.id}">${icona(c.icona, 20)}${esc(c.nome)}</button>`).join('')}</div></div>` : ''}
       <button class="primario" data-a="categoriaApri">Nuova categoria</button>
@@ -228,10 +234,20 @@ const azioni = {
     if (altra) azioni.sistema(altra.id); else vai('home');
     avviso(`${L.euro(prima.centesimi)} in ${nomeCat(v)}`); sinc(p);
   },
-  collega() { vai('collega', { indirizzo: '' }); leggiCollegamenti().then(() => ui.vista === 'collega' && disegna()).catch((e) => { ui.errore = e.message; if (ui.vista === 'collega') disegna(); }); },
-  async creaCollegamento() { await conAttesa(async () => { ui.indirizzo = await creaCollegamento('applepay'); }); },
+  collega() { vai('collega', { indirizzo: '', script: '' }); leggiCollegamenti().then(() => ui.vista === 'collega' && disegna()).catch((e) => { ui.errore = e.message; if (ui.vista === 'collega') disegna(); }); },
+  creaCollegamento: (tipo) => conAttesa(async () => {
+    // I testi si preparano prima: la copia deve partire subito al tocco, altrimenti iOS la blocca.
+    const leggi = async (f) => { const r = await fetch(f); if (!r.ok) throw new Error('Non riesco a preparare lo script. Riprova.'); return r.text(); };
+    const testi = tipo === 'paypal' ? await Promise.all([leggi('script/paypal.txt'), leggi('script/appsscript.txt')]) : null;
+    const indirizzo = await creaCollegamento(tipo);
+    if (testi) { ui.script = testi[0].replace('__INDIRIZZO__', indirizzo); ui.permessi = testi[1]; } else ui.indirizzo = indirizzo;
+    window.scrollTo(0, 0);
+  }),
   scollega: (v) => conAttesa(() => scollega(v)),
-  async copia() { try { await navigator.clipboard.writeText(ui.indirizzo); avviso('Indirizzo copiato'); } catch { prompt('Copia questo indirizzo', ui.indirizzo); } },
+  async copiaTesto(v) {
+    const t = v === 'descrizione' ? DESCRIZIONE : ui[v];
+    try { await navigator.clipboard.writeText(t); avviso({ script: 'Script copiato', permessi: 'Permessi copiati', indirizzo: 'Indirizzo copiato', descrizione: 'Descrizione copiata' }[v]); } catch { avviso('Copia non riuscita. Riprova.'); }
+  },
   annulla: () => vai(ui.da || 'home'),
   tipo(v) { ui.b.tipo = v; disegna(); },
   tasto(v) { ui.b.testo = L.premi(ui.b.fresca && v !== '⌫' ? '0' : ui.b.testo, v); ui.b.fresca = false; disegna(); },

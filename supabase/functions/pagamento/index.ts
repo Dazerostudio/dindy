@@ -16,7 +16,7 @@ Deno.serve(async (req) => {
   try { corpo = JSON.parse(crudo); } catch { corpo = Object.fromEntries(new URLSearchParams(crudo)); }
   const p = leggiPagamento(corpo);
   const impronta = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(codice)))].map((b) => b.toString(16).padStart(2, '0')).join('');
-  const { data, error } = await sb.rpc('registra_pagamento', { p_impronta: impronta, p_centesimi: p.storno ? null : p.centesimi, p_negozio: p.negozio || null, p_nome: p.nome, p_data: p.data, p_chiave: p.chiave, p_controlla: p.straniera });
+  const { data, error } = await sb.rpc('registra_pagamento', { p_impronta: impronta, p_centesimi: p.storno ? null : p.centesimi, p_negozio: p.negozio || null, p_nome: p.nome, p_data: p.data, p_chiave: p.chiave, p_controlla: p.controlla });
   if (error) { console.error(error.code, error.message); return testo('Dindy: pagamento non salvato, segnalo a mano.', 500); }
   if (data.esito === 'codice') return testo('Dindy: collegamento non più valido. Creane uno nuovo dalle Impostazioni.', 401);
   if (data.esito === 'vuoto') return testo(p.storno ? 'Dindy: sembra un rimborso, non l’ho segnato.' : `Dindy: pagamento${p.nome ? ' da ' + p.nome : ''} arrivato senza importo. Aggiungilo a mano.`);
