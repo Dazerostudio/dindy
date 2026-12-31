@@ -16,7 +16,7 @@ const P = {
   telefono: 'M7 3h10v18H7z M11 18h2',
   chiave: 'M4 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0 M11 11l8 8 M15 15l2.5-2.5',
   bolletta: 'M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6',
-  ripeti: 'M4 11a8 8 0 0 1 14-4l2 2 M20 4v5h-5 M20 13a8 8 0 0 1-14 4l-2-2 M4 20v-5h5',
+  ripeti: 'M3 5h18v12H3z M10 8.3v5.4l4.6-2.7z M8 20.5h8',
   casa: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z',
   valigetta: 'M3 8h18v12H3z M9 8V4h6v4 M3 13h18',
   stella: 'M12 3c.8 6 3 8.2 9 9c-6 .8-8.2 3-9 9c-.8-6-3-8.2-9-9c6-.8 8.2-3 9-9z',
