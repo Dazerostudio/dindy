@@ -1,20 +1,27 @@
 // Dati: copia locale per aprire subito, coda per salvare anche senza rete, Supabase come archivio.
-import { CATEGORIE_INIZIALI, daMonefy } from './logica.js';
+import { CATEGORIE_INIZIALI, daMonefy, quoteMie } from './logica.js';
 
 const URL_BASE = 'https://zsvefpkkrwnrdnmqmurw.supabase.co';
 // Chiave pubblicabile: e' fatta per stare nell'app, i dati sono protetti dalle regole del database.
 const CHIAVE = 'sb_publishable_L_JwwBsZd1UTuWqjt3yh-Q_Es-di0Wy';
 export const sb = window.supabase.createClient(URL_BASE, CHIAVE);
 
-export const dati = { utente: null, categorie: [], movimenti: [], coda: [], collegamenti: null, pronti: false };
+export const dati = { utente: null, categorie: [], movimenti: [], coda: [], collegamenti: null, coppia: null, comuni: [], invito: null, pronti: false };
+const CAMPI_COMUNI = ['id', 'coppia_id', 'data', 'centesimi', 'nota', 'categoria', 'pagata_da', 'parte1', 'viaggio', 'affitto_mese', 'saldata_il'];
 const CAMPI = ['id', 'data', 'centesimi', 'tipo', 'categoria_id', 'nota', 'conto', 'origine', 'chiave_import', 'da_rimborsare', 'rimborsata_il', 'negozio'];
 const LEGGI = CAMPI.join(',') + ',creato_il';
 const solo = (r) => Object.fromEntries(CAMPI.filter((k) => r[k] !== undefined).map((k) => [k, r[k]]));
 const ordina = () => dati.movimenti.sort((a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : (b.creato_il || '').localeCompare(a.creato_il || '')));
+// Le quote delle spese di coppia si mescolano alle personali solo qui, non vengono mai salvate come movimenti.
+function componi() {
+  const c = dati.coppia;
+  dati.movimenti = [...dati.movimenti.filter((m) => !m.comune), ...(c?.attiva ? quoteMie(dati.comuni, c.io, dati.categorie) : [])];
+  ordina();
+}
 const nomeCache = () => `dindy:${dati.utente.id}`;
 
 function ricorda() {
-  try { localStorage.setItem(nomeCache(), JSON.stringify({ categorie: dati.categorie, movimenti: dati.movimenti, coda: dati.coda })); }
+  try { localStorage.setItem(nomeCache(), JSON.stringify({ categorie: dati.categorie, movimenti: dati.movimenti, coda: dati.coda, coppia: dati.coppia, comuni: dati.comuni })); }
   catch { try { localStorage.setItem(nomeCache(), JSON.stringify({ categorie: dati.categorie, movimenti: [], coda: dati.coda })); } catch { /* memoria non disponibile */ } }
 }
 
@@ -24,7 +31,7 @@ export function apri(utente) {
 }
 export function chiudi() {
   if (dati.utente) try { localStorage.removeItem(nomeCache()); } catch { /* niente da togliere */ }
-  Object.assign(dati, { utente: null, categorie: [], movimenti: [], coda: [], collegamenti: null, pronti: false });
+  Object.assign(dati, { utente: null, categorie: [], movimenti: [], coda: [], collegamenti: null, coppia: null, comuni: [], invito: null, pronti: false });
 }
 
 const senzaRete = (e, stato) => !stato || stato >= 500 || stato === 429 || stato === 401 || /fetch|network|load failed/i.test(e?.message || '');
@@ -32,7 +39,7 @@ const senzaRete = (e, stato) => !stato || stato >= 500 || stato === 429 || stato
 async function svuotaCoda() {
   while (dati.coda.length) {
     const op = dati.coda[0];
-    const t = sb.from('movimenti');
+    const t = sb.from(op.tabella || 'movimenti');
     const { error, status } = op.elimina ? await t.delete().eq('id', op.elimina) : await t.upsert(op.salva);
     if (error && senzaRete(error, status)) return { inAttesa: true };
     dati.coda.shift(); ricorda();
@@ -49,6 +56,17 @@ async function tutti(tabella, campi) {
     righe.push(...data);
     if (data.length < 1000) return righe;
   }
+}
+
+async function leggiCoppia() {
+  const { data: membri, error } = await sb.from('membri').select('coppia_id,posto,nome,email,user_id,attiva');
+  if (error) throw error;
+  const io = membri.find((m) => m.user_id === dati.utente?.id);
+  if (!io) { const { data } = await sb.rpc('invito'); return { coppia: null, comuni: [], invito: data || null }; }
+  const altro = membri.find((m) => m.posto !== io.posto), { data: righe, error: e2 } = await sb.from('coppie').select('id,affitto_nome,affitto_centesimi,affitto_da,affitto_parte1');
+  if (e2) throw e2;
+  const { id, ...affitto } = righe[0];
+  return { coppia: { id, ...affitto, io: io.posto, nome: io.nome, attiva: io.attiva, altro: altro.nome, email: altro.email, entrato: !!altro.user_id }, comuni: await tutti('comuni', CAMPI_COMUNI.join(',') + ',creato_il'), invito: null };
 }
 
 let inCorso = null;
@@ -70,10 +88,11 @@ export function sincronizza() {
           if (error) throw error;
           cat = await tutti('categorie', 'id,nome,gruppo,icona,ordine,archiviata');
         }
-        const mov = await tutti('movimenti', LEGGI);
+        const mov = await tutti('movimenti', LEGGI), coppia = await leggiCoppia();
         if (!dati.utente) return {};
         dati.categorie = cat.sort((a, b) => a.ordine - b.ordine);
-        if (!dati.coda.length) { dati.movimenti = mov; ordina(); } else giro.ancora = true;
+        Object.assign(dati, { coppia: coppia.coppia, invito: coppia.invito });
+        if (!dati.coda.length) { dati.movimenti = mov; dati.comuni = coppia.comuni; componi(); } else giro.ancora = true;
         dati.pronti = true; ricorda();
       } catch { esito = { inAttesa: true }; }
     } while (giro.ancora && !esito.inAttesa);
@@ -93,6 +112,25 @@ export function elimina(id) {
   dati.movimenti = dati.movimenti.filter((x) => x.id !== id);
   dati.coda.push({ elimina: id }); ricorda();
   return sincronizza();
+}
+
+export function salvaComune(c) {
+  const i = dati.comuni.findIndex((x) => x.id === c.id);
+  const riga = { creato_il: new Date().toISOString(), coppia_id: dati.coppia.id, nota: '', viaggio: '', affitto_mese: null, saldata_il: null, ...(i >= 0 ? dati.comuni[i] : {}), ...c };
+  if (i >= 0) dati.comuni[i] = riga; else dati.comuni.push(riga);
+  componi(); dati.coda.push({ tabella: 'comuni', salva: Object.fromEntries(CAMPI_COMUNI.map((k) => [k, riga[k]])) }); ricorda();
+  return sincronizza();
+}
+export function eliminaComune(id) {
+  dati.comuni = dati.comuni.filter((x) => x.id !== id);
+  componi(); dati.coda.push({ tabella: 'comuni', elimina: id }); ricorda();
+  return sincronizza();
+}
+const ERRORI = { email: 'Controlla l’email: deve essere quella dell’altra persona.', esiste: 'Hai già un conto di coppia.', invito: 'L’invito non c’è più.', occupata: 'L’altra persona è già entrata: puoi solo spegnere il conto.' };
+export async function coppia(azione, valori = {}) {
+  const { error } = azione === 'attiva' ? await sb.from('membri').update({ attiva: valori.attiva }).eq('user_id', dati.utente.id) : azione === 'affitto' ? await sb.from('coppie').update(valori).eq('id', dati.coppia.id) : await sb.rpc(azione, valori);
+  if (error) throw new Error(ERRORI[Object.keys(ERRORI).find((k) => error.message === k)] || 'Non è andata a buon fine. Controlla la connessione e riprova.');
+  await sincronizza();
 }
 
 export async function salvaCategoria(c) {

@@ -37,6 +37,24 @@ export function nomeGiorno(iso, rif = oggi()) {
   return `${GIORNI[d.getUTCDay()]} ${d.getUTCDate()} ${MESI[d.getUTCMonth()]}${iso.slice(0, 4) === rif.slice(0, 4) ? '' : ' ' + iso.slice(0, 4)}`;
 }
 
+// --- Conto di coppia: la parte 1 e' di chi l'ha creato, il resto dell'altra persona ---
+export const miaParte = (c, io) => (io === 1 ? c.parte1 : c.centesimi - c.parte1);
+// Positivo: devono dare a me. Le spese saldate non contano piu'.
+export const saldo = (cs, io) => cs.reduce((s, c) => (c.saldata_il ? s : s + (c.pagata_da === io ? c.centesimi - miaParte(c, io) : -miaParte(c, io))), 0);
+export function dividi(centesimi, modo, pagata_da, io, parte = 0) {
+  // Se la meta' non e' esatta, il centesimo in piu' resta a chi ha pagato.
+  const mia = modo === 'altro' ? (pagata_da === io ? 0 : centesimi) : modo === 'parte' ? parte : pagata_da === io ? Math.ceil(centesimi / 2) : Math.floor(centesimi / 2);
+  return io === 1 ? mia : centesimi - mia;
+}
+export const modoDi = (c, io) => (['meta', 'altro'].find((m) => dividi(c.centesimi, m, c.pagata_da, io) === c.parte1) || 'parte');
+// Le due persone hanno categorie proprie: si abbinano per nome o, se una e' stata rinominata, per il posto che aveva all'inizio.
+export const trovaCategoria = (nome, categorie) => categorie.find((c) => c.nome === nome) || categorie.find((c) => c.ordine === CATEGORIE_INIZIALI.find((i) => i.nome === nome)?.ordine) || categorie.find((c) => c.nome === 'Casa') || categorie[0];
+export const nomeComune = (c) => CATEGORIE_INIZIALI.find((i) => i.ordine === c.ordine)?.nome || c.nome;
+// Nelle spese personali entra solo la propria parte.
+export function quoteMie(comuni, io, categorie) {
+  return comuni.filter((c) => miaParte(c, io) > 0).map((c) => ({ id: `c:${c.id}`, comune: c.id, data: c.data, centesimi: miaParte(c, io), tipo: 'spesa', categoria_id: trovaCategoria(c.categoria, categorie)?.id, nota: c.nota, conto: null, origine: 'comune', da_rimborsare: false, rimborsata_il: null, creato_il: c.creato_il }));
+}
+
 // --- Periodi: trimestri e semestri sono quelli del calendario ---
 export const PERIODI = [['giorno', 'Giorno'], ['mese', 'Mese'], ['trimestre', 'Trimestre'], ['semestre', '6 mesi'], ['anno', 'Anno'], ['tutto', 'Tutto'], ['libero', 'Personalizzato']];
 const DURATA = { mese: 1, trimestre: 3, semestre: 6, anno: 12 };
