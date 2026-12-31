@@ -15,7 +15,17 @@ function avviso(testo, azione, fai) {
   clearTimeout(timerAvviso);
   $('#avviso').innerHTML = `<div><span>${esc(testo)}</span>${azione ? `<button type="button">${esc(azione)}</button>` : ''}</div>`;
   if (azione) $('#avviso button').onclick = () => { $('#avviso').innerHTML = ''; fai(); };
-  timerAvviso = setTimeout(() => { $('#avviso').innerHTML = ''; }, azione ? 7000 : 4000);
+  const sparisce = () => { timerAvviso = setTimeout(() => { $('#avviso').innerHTML = ''; }, azione ? 7000 : 4000); };
+  sparisce();
+  // Si trascina verso l'alto per toglierlo prima; se il gesto e' troppo corto torna al suo posto.
+  const el = $('#avviso').firstElementChild; let da = null, su = 0;
+  el.onpointerdown = (e) => { if (e.target.closest('button')) return; da = e.clientY; su = 0; clearTimeout(timerAvviso); el.setPointerCapture(e.pointerId); el.style.transition = 'none'; };
+  el.onpointermove = (e) => { if (da === null) return; su = Math.min(0, e.clientY - da); el.style.transform = `translateY(${su}px)`; };
+  el.onpointerup = el.onpointercancel = () => {
+    if (da === null) return;
+    da = null; el.style.transition = '';
+    if (su < -24) { el.style.transform = 'translateY(-160px)'; timerAvviso = setTimeout(() => { $('#avviso').innerHTML = ''; }, 200); } else { el.style.transform = ''; sparisce(); }
+  };
 }
 
 function vai(vista, extra = {}) {
@@ -287,4 +297,9 @@ sb.auth.onAuthStateChange((evento, sessione) => {
   else if (!u) { chiudi(); Object.assign(ui, { vista: 'accesso', modo: ui.modo === 'nuova' ? 'entra' : ui.modo }); disegna(); }
   else if (evento === 'PASSWORD_RECOVERY') disegna();
 });
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  // Tornando nell'app si cerca una versione nuova; quando e' pronta si propone di ricaricare, senza interrompere.
+  const prima = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') r.update().catch(() => {}); })).catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (prima) avviso('C’è una nuova versione di Dindy', 'Aggiorna', () => location.reload()); });
+}
