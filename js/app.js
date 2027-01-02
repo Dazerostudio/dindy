@@ -80,6 +80,7 @@ const viste = {
         ${spesa && !b.coppia ? `<button class="pasticca" data-a="rimborso" aria-pressed="${b.da_rimborsare}">Da rimborsare</button>` : ''}${spesa && dati.coppia?.attiva ? `<button class="pasticca" data-a="diCoppia" aria-pressed="${!!b.coppia}">${icona('coppia', 20)}Di coppia</button>` : ''}</div>
       ${spesa && b.coppia ? sceltaCoppia(b, cent) : ''}
       <input class="campo" data-c="nota" aria-label="Nota" placeholder="${spesa ? 'Dove o cosa (facoltativo)' : 'Da chi (facoltativo)'}" maxlength="300" enterkeyhint="done" autocomplete="off" value="${esc(b.nota)}">
+      <div id="proposte"></div>
       ${spesa ? `<div class="griglia">${mostra.map((c) => cella(c, c.id === b.categoria_id, 'categoria')).join('')}${ui.tutte ? '' : `<button class="cella" style="background:#DCE1EC" data-a="tutte">${icona('altro', 22)}Altre</button>`}</div>` : ''}
       <div class="tasti">${['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫'].map((t) => `<button data-a="tasto" data-v="${t}" aria-label="${t === '⌫' ? 'Cancella' : t === ',' ? 'Virgola' : t}">${t === '⌫' ? icona('cancella', 26) : t}</button>`).join('')}</div>
       <button class="primario" data-a="salva" ${pronta ? '' : 'disabled'}>${esc(dice)}</button>${b.id ? '<button class="pericolo" data-a="elimina">Elimina</button>' : ''}</div>`;
@@ -93,12 +94,12 @@ const viste = {
   },
 
   sistema() {
-    const m = dati.movimenti.find((x) => x.id === ui.b.id), s = cat(L.suggerisci(m, dati.movimenti, dati.categorie));
+    const m = dati.movimenti.find((x) => x.id === ui.b.id), s = cat(ui.b.proposta || L.suggerisci(m, dati.movimenti, dati.categorie));
     const usate = L.piuUsate(dati.movimenti, dati.categorie, L.piuGiorni(L.oggi(), -90)).filter((c) => c.id !== s?.id);
     const altri = dati.movimenti.filter(L.daSistemare).length - 1;
     return `<div class="pagina"><div class="testa"><button class="link" data-a="vai" data-v="home">Più tardi</button><button class="link" data-a="apri" data-v="${m.id}">Modifica</button></div>
       <div><div class="num importo">${L.euro(m.centesimi)}</div><p class="muto">${esc(L.nomeGiorno(m.data))}${m.origine === 'applepay' && m.creato_il ? ` alle ${L.ora(m.creato_il)}, Apple Pay` : m.origine === 'paypal' ? ', PayPal' : ''}</p></div>
-      <label class="etichetta">Dove<input class="campo" data-c="nota" maxlength="300" enterkeyhint="done" autocomplete="off" placeholder="Nome del negozio" value="${esc(ui.b.nota)}"></label>
+      <label class="etichetta">Dove<input class="campo" data-c="nota" maxlength="300" enterkeyhint="done" autocomplete="off" placeholder="Nome del negozio" value="${esc(ui.b.nota)}"></label><div id="proposte"></div>
       ${s ? `<button class="proposta" style="background:${colore(s.gruppo)}" data-a="sistemaIn" data-v="${s.id}">${icona(s.icona, 28)}<span><b>Salva in ${esc(s.nome)}</b><span>Come le altre volte</span></span></button>` : ''}
       <h2>${s ? 'Oppure scegli' : 'Dove la mettiamo?'}</h2><div class="griglia">${(ui.tutte ? usate : usate.slice(0, 7)).map((c) => cella(c, false, 'sistemaIn')).join('')}${ui.tutte ? '' : `<button class="cella" style="background:#DCE1EC" data-a="tutte">${icona('altro', 22)}Altre</button>`}</div>
       <div class="fila"><button class="pasticca" data-a="rimborso" aria-pressed="${ui.b.da_rimborsare}">Da rimborsare</button>${dati.coppia?.attiva ? `<button class="pasticca" data-a="passaCoppia">${icona('coppia', 20)}Di coppia</button>` : ''}</div>
@@ -311,6 +312,17 @@ const azioni = {
   apriCategoria(v) { const c = cat(v); ui.periodoHome = ui.periodo; vai('movimenti', { gruppo: c.gruppo, categoria: v, cerca: '', limite: 80, periodo: ui.rep.p, ritorno: 'report' }); },
   annulla: () => vai(ui.da || 'home'),
   tipo(v) { ui.b.tipo = v; disegna(); },
+  // Quello che l'utente ha gia' scelto non si tocca: si riempie solo cio' che manca.
+  usaProposta(i) {
+    const p = ui.proposte[+i], b = ui.b;
+    b.nota = p.nota;
+    if (ui.vista === 'sistema') b.proposta = cat(p.categoria_id)?.archiviata ? null : p.categoria_id;
+    else {
+      if (!b.categoria_id && !cat(p.categoria_id)?.archiviata) b.categoria_id = p.categoria_id;
+      if (!L.inCentesimi(b.testo)) Object.assign(b, { testo: L.daCentesimi(p.centesimi), fresca: true });
+    }
+    disegna();
+  },
   tasto(v) { ui.b.testo = L.premi(ui.b.fresca && v !== '⌫' ? '0' : ui.b.testo, v); ui.b.fresca = false; disegna(); },
   conto() { ui.b.conto = ui.conto = ui.b.conto === 'contanti' ? 'carta' : 'contanti'; disegna(); },
   rimborso() { ui.b.da_rimborsare = !ui.b.da_rimborsare; disegna(); },
@@ -358,9 +370,17 @@ async function registraCategoria(c) {
 }
 
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) azioni[b.dataset.a](b.dataset.v); });
+function proponi(testo) {
+  const b = ui.b, el = $('#proposte');
+  if (!el) return;
+  ui.proposte = L.completa(testo, dati.movimenti, b.tipo, b.categoria_id);
+  el.innerHTML = ui.proposte.map((p, i) => `<button data-a="usaProposta" data-v="${i}"><i style="background:${colore(cat(p.categoria_id)?.gruppo)}">${icona(cat(p.categoria_id)?.icona || 'entrata', 20)}</i><span>${esc(p.nota)}</span><b class="num">${ui.vista === 'modifica' && !L.inCentesimi(b.testo) ? L.euro(p.centesimi) : ''}</b></button>`).join('');
+}
+// Uscendo dal campo l'elenco si chiude, ma con un attimo di ritardo: altrimenti sparirebbe sotto il dito.
+document.addEventListener('focusout', (e) => { if (e.target.dataset?.c === 'nota') setTimeout(() => { const el = $('#proposte'); if (el && document.activeElement?.dataset?.c !== 'nota') el.innerHTML = ''; }, 300); });
 document.addEventListener('input', (e) => {
   const c = e.target.dataset.c, v = e.target.value;
-  if (c === 'nota') ui.b.nota = v;
+  if (c === 'nota') { ui.b.nota = v; proponi(v); }
   if (c === 'viaggio') ui.b.coppia.viaggio = v;
   if (c === 'miaParte') { ui.b.coppia.parte = v; ui.ricalcola?.(); }
   if (c === 'nomeCategoria') ui.c.nome = v;
