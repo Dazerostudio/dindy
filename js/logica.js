@@ -124,6 +124,23 @@ export function suggerisci(m, ms, categorie) {
 }
 export const ora = (iso) => new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
 
+// Mentre si scrive: le voci gia' usate che contengono una parola che inizia cosi'. Accenti, maiuscole e doppioni non contano.
+const liscia = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+export function completa(testo, ms, tipo, categoria_id = null, quante = 5) {
+  const t = liscia(testo), voci = new Map();
+  if (t.length < 2) return [];
+  for (const m of ms) {
+    if (m.tipo !== tipo || m.comune || !m.nota) continue;
+    const k = liscia(m.nota);
+    if (!k.startsWith(t) && !k.includes(' ' + t)) continue;
+    const v = voci.get(k);
+    if (!v) voci.set(k, { k, nota: m.nota.trim(), categoria_id: m.categoria_id, centesimi: m.centesimi, data: m.data, volte: 1 });
+    else { v.volte++; if (m.data > v.data) Object.assign(v, { nota: m.nota.trim(), categoria_id: m.categoria_id, centesimi: m.centesimi, data: m.data }); }
+  }
+  const punti = (v) => (categoria_id && v.categoria_id === categoria_id ? 4 : 0) + (v.k.startsWith(t) ? 2 : 0);
+  return [...voci.values()].filter((v) => v.nota !== testo.trim()).sort((a, b) => punti(b) - punti(a) || b.volte - a.volte || b.data.localeCompare(a.data)).slice(0, quante);
+}
+
 export const cerca = (ms, testo, nomeCat) => {
   const pulisci = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const parole = pulisci(testo).split(/\s+/).filter(Boolean);

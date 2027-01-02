@@ -77,3 +77,12 @@ test('periodi del calendario', () => {
   assert.equal(n('libero', '2025-12-20', '2026-01-06'), '20 dic 2025 - 6 gen'); assert.equal(n('mese', '2026-12-01'), 'Dicembre');
   assert.equal(L.nel([{ data: '2026-12-01' }, { data: '2026-11-30' }], L.periodo('mese', '2026-12-31')).length, 1);
 });
+
+test('suggerimenti mentre si scrive', () => {
+  const m = (nota, data, categoria_id = 'b', centesimi = 120, x = {}) => ({ nota, data, categoria_id, centesimi, tipo: 'spesa', ...x });
+  const ms = [m('Caffe', '2026-01-01'), m('Caffè ', '2026-03-01', 'b', 130), m('Caffe', '2026-02-01'), m('Caffè sospeso', '2026-04-01'), m('Pausa caffè', '2026-04-01'), m('Decaffeinato', '2026-04-01'), m('Cafoni', '2026-04-01', 'b', 1, { comune: 'x' }), m('Caffettiera', '2026-04-01', 'casa')];
+  const r = L.completa('CAF', ms, 'spesa');
+  assert.deepEqual(r.map((x) => x.nota), ['Caffè', 'Caffè sospeso', 'Caffettiera', 'Pausa caffè']); assert.equal(r[0].centesimi, 130); assert.equal(r[0].volte, 3);
+  assert.equal(L.completa('caf', ms, 'spesa', 'casa')[0].nota, 'Caffettiera');
+  assert.equal(L.completa('c', ms, 'spesa').length, 0); assert.equal(L.completa('caf', ms, 'entrata').length, 0); assert.equal(L.completa('(', ms, 'spesa').length, 0);
+});
